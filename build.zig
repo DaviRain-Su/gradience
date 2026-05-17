@@ -160,12 +160,19 @@ pub fn build(b: *std.Build) void {
     // A run step that will run the second test executable.
     const run_exe_tests = b.addRunArtifact(exe_tests);
 
+    // TUI tests — headless paint() checks against synthetic windows.
+    const tui_tests = b.addTest(.{
+        .root_module = tui_exe.root_module,
+    });
+    const run_tui_tests = b.addRunArtifact(tui_tests);
+
     // A top level step for running all tests. dependOn can be called multiple
     // times and since the two run steps do not depend on one another, this will
     // make the two of them run in parallel.
     const test_step = b.step("test", "Run tests");
     test_step.dependOn(&run_mod_tests.step);
     test_step.dependOn(&run_exe_tests.step);
+    test_step.dependOn(&run_tui_tests.step);
 
     // Just like flags, top level steps are also listed in the `--help` menu.
     //

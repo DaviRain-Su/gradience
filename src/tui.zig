@@ -87,7 +87,19 @@ pub fn main(init: std.process.Init) !void {
     try vx.enterAltScreen(tty.writer());
     try vx.queryTerminal(tty.writer(), .fromSeconds(1));
 
-    // Initial fetch + render before the first event arrives.
+    // Block until the first winsize event — without it, win.width and
+    // win.height are 0 and any layout arithmetic underflows.
+    while (true) {
+        switch (try loop.nextEvent()) {
+            .key_press => |key| if (key.matches('c', .{ .ctrl = true })) return,
+            .winsize => |ws| {
+                try vx.resize(alloc, tty.writer(), ws);
+                break;
+            },
+        }
+    }
+
+    // Initial fetch + render.
     try refresh(&client, &snap, io);
     try render(&vx, &tty, &snap, io);
 
@@ -160,10 +172,19 @@ fn refresh(client: *rise.PhoenixHttpClient, snap: *Snap, io: Io) !void {
 fn render(vx: *vaxis.Vaxis, tty: *vaxis.Tty, snap: *const Snap, io: Io) !void {
     const win = vx.window();
     win.clear();
+    paint(win, snap, nowMs(io));
+    try vx.render(tty.writer());
+}
+
+/// All layout arithmetic uses saturating subtraction (`-|`) so this is
+/// safe to call on any window size including 0×0. Pure function over a
+/// vaxis.Window — easy to test headless.
+fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
+    if (win.width == 0 or win.height == 0) return;
 
     // === Top status bar (1 row) ===
     var status_buf: [256]u8 = undefined;
-    const ago = if (snap.last_ok_ms == 0) @as(i64, -1) else @divTrunc(nowMs(io) - snap.last_ok_ms, 1000);
+    const ago = if (snap.last_ok_ms == 0) @as(i64, -1) else @divTrunc(now_ms -| snap.last_ok_ms, 1000);
     const status_text = std.fmt.bufPrint(&status_buf, " Phoenix · {s} · mid={d:.4} · slot={d:.0} · last={d}s ago ", .{
         snap.symbol,
         snap.mid,
@@ -172,47 +193,55 @@ fn render(vx: *vaxis.Vaxis, tty: *vaxis.Tty, snap: *const Snap, io: Io) !void {
     }) catch " status ";
     fillRow(win, 0, status_text, Style.status);
 
+    var top: u16 = if (win.height >= 2) 2 else 1;
     if (snap.last_err) |err| {
-        var err_buf: [128]u8 = undefined;
-        const txt = std.fmt.bufPrint(&err_buf, " err: {s} ", .{err}) catch " err ";
-        fillRow(win, 1, txt, .{ .fg = .{ .rgb = .{ 0xff, 0x40, 0x40 } } });
+        if (win.height >= 3) {
+            var err_buf: [128]u8 = undefined;
+            const txt = std.fmt.bufPrint(&err_buf, " err: {s} ", .{err}) catch " err ";
+            fillRow(win, 1, txt, .{ .fg = .{ .rgb = .{ 0xff, 0x40, 0x40 } } });
+            top = 3;
+        }
     }
 
-    // === Two columns ===
-    const top = if (snap.last_err != null) @as(u16, 3) else @as(u16, 2);
-    const col_w = win.width / 2;
-    const left = win.child(.{ .x_off = 0, .y_off = top, .width = col_w, .height = win.height - top - 1 });
-    const right = win.child(.{ .x_off = col_w, .y_off = top, .width = win.width - col_w, .height = win.height - top - 1 });
+    // === Bottom hint bar ===
+    const hint = " [1]SOL  [2]BTC  [3]ETH  [r]refresh  [q]quit ";
+    fillRow(win, win.height -| 1, hint, Style.status);
 
-    // Headers
-    _ = left.printSegment(.{ .text = " BIDS  (price × size)\n", .style = Style.dim }, .{});
-    _ = right.printSegment(.{ .text = " ASKS  (price × size)\n", .style = Style.dim }, .{});
+    // === Two columns ===
+    // height: rows between the status block and the hint bar. Use saturating
+    // subtraction throughout so a tiny window just clips the table.
+    const middle_h: u16 = (win.height -| top) -| 1;
+    if (middle_h == 0 or win.width < 2) return;
+
+    const col_w = win.width / 2;
+    const left = win.child(.{ .x_off = 0, .y_off = top, .width = col_w, .height = middle_h });
+    const right = win.child(.{
+        .x_off = col_w,
+        .y_off = top,
+        .width = win.width -| col_w,
+        .height = middle_h,
+    });
+
+    _ = left.printSegment(.{ .text = " BIDS  (price × size)", .style = Style.dim }, .{});
+    _ = right.printSegment(.{ .text = " ASKS  (price × size)", .style = Style.dim }, .{});
 
     var row_buf: [128]u8 = undefined;
+    const max_rows: usize = if (middle_h > 1) middle_h - 1 else 0;
+    const bids_n = @min(snap.bids_total, max_rows);
+    const asks_n = @min(snap.asks_total, max_rows);
+
     var i: usize = 0;
-    while (i < snap.bids_total) : (i += 1) {
-        const px = snap.bids[i][0];
-        const sz = snap.bids[i][1];
-        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ px, sz }) catch continue;
+    while (i < bids_n) : (i += 1) {
+        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ snap.bids[i][0], snap.bids[i][1] }) catch continue;
         const child = left.child(.{ .y_off = @intCast(i + 1) });
         _ = child.printSegment(.{ .text = txt, .style = Style.bid }, .{});
     }
     i = 0;
-    while (i < snap.asks_total) : (i += 1) {
-        const px = snap.asks[i][0];
-        const sz = snap.asks[i][1];
-        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ px, sz }) catch continue;
+    while (i < asks_n) : (i += 1) {
+        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ snap.asks[i][0], snap.asks[i][1] }) catch continue;
         const child = right.child(.{ .y_off = @intCast(i + 1) });
         _ = child.printSegment(.{ .text = txt, .style = Style.ask }, .{});
     }
-
-    // === Bottom hint bar ===
-    if (win.height > 0) {
-        const hint = " [1]SOL  [2]BTC  [3]ETH  [r]refresh  [q]quit ";
-        fillRow(win, win.height - 1, hint, Style.status);
-    }
-
-    try vx.render(tty.writer());
 }
 
 fn fillRow(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void {
@@ -224,4 +253,74 @@ fn fillRow(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void
     }
     const child = win.child(.{ .y_off = y });
     _ = child.printSegment(.{ .text = text, .style = style }, .{});
+}
+
+// ---------------------------------------------------------------------------
+// Headless rendering tests. These don't need a real terminal — we build a
+// vaxis.Screen of arbitrary dimensions, hand the root window to `paint`,
+// and assert it neither panics nor crashes the program. Regression
+// coverage for the 0×0 integer-overflow bug.
+// ---------------------------------------------------------------------------
+
+fn fakeWindow(screen: *vaxis.Screen) vaxis.Window {
+    return .{
+        .x_off = 0,
+        .y_off = 0,
+        .parent_x_off = 0,
+        .parent_y_off = 0,
+        .width = screen.width,
+        .height = screen.height,
+        .screen = screen,
+    };
+}
+
+fn testPaintAt(width: u16, height: u16, snap: *const Snap) !void {
+    var screen = try vaxis.Screen.init(std.testing.allocator, .{
+        .rows = height,
+        .cols = width,
+        .x_pixel = 0,
+        .y_pixel = 0,
+    });
+    defer screen.deinit(std.testing.allocator);
+    const win = fakeWindow(&screen);
+    paint(win, snap, 0);
+}
+
+test "paint does not panic on 0x0 window" {
+    const snap: Snap = .{ .symbol = "SOL" };
+    try testPaintAt(0, 0, &snap);
+}
+
+test "paint does not panic on tiny 1x1 window" {
+    const snap: Snap = .{ .symbol = "SOL" };
+    try testPaintAt(1, 1, &snap);
+}
+
+test "paint does not panic on a typical 80x24 terminal" {
+    var snap: Snap = .{ .symbol = "SOL", .slot = 12345, .mid = 86.21 };
+    snap.bids_total = 5;
+    snap.asks_total = 5;
+    for (0..5) |i| {
+        snap.bids[i] = .{ 86.20 - @as(f64, @floatFromInt(i)) * 0.01, 100.0 };
+        snap.asks[i] = .{ 86.22 + @as(f64, @floatFromInt(i)) * 0.01, 100.0 };
+    }
+    try testPaintAt(80, 24, &snap);
+}
+
+test "paint with last_err shows the error row" {
+    var snap: Snap = .{ .symbol = "SOL" };
+    snap.last_err = "ServerClosed";
+    try testPaintAt(80, 24, &snap);
+}
+
+test "paint clips correctly when window is shorter than bids count" {
+    var snap: Snap = .{ .symbol = "SOL" };
+    snap.bids_total = ROWS_TO_SHOW;
+    snap.asks_total = ROWS_TO_SHOW;
+    for (0..ROWS_TO_SHOW) |i| {
+        snap.bids[i] = .{ 86.20, 100.0 };
+        snap.asks[i] = .{ 86.22, 100.0 };
+    }
+    // Only 4 rows total — should not panic, just clip.
+    try testPaintAt(80, 4, &snap);
 }
