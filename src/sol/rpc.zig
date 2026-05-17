@@ -125,7 +125,9 @@ pub const Client = struct {
         var parsed = try self.call(Wrapped, "getLatestBlockhash", params_buf.written());
         defer parsed.deinit();
 
-        return repack_blockhash(self.allocator, parsed.value.value.blockhash, parsed.value.value.lastValidBlockHeight);
+        const blockhash_b58 = parsed.value.value.blockhash;
+        const last_valid = parsed.value.value.lastValidBlockHeight;
+        return repack_blockhash(self.allocator, blockhash_b58, last_valid);
     }
 
     /// `sendTransaction` — submits a signed Transaction. Returns the tx

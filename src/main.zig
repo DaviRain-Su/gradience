@@ -29,38 +29,38 @@ pub fn main(init: std.process.Init) !void {
     try stdout.print("Phoenix API: {s}\n", .{client.transport.base_url});
 
     if (std.mem.eql(u8, command, "orderbook")) {
-        try printOrderbook(&client, stdout, arg);
+        try print_orderbook(&client, stdout, arg);
     } else if (std.mem.eql(u8, command, "exchange")) {
-        try printJson(&client, stdout, "exchange snapshot", .exchange_snapshot, null);
+        try print_json(&client, stdout, "exchange snapshot", .exchange_snapshot, null);
     } else if (std.mem.eql(u8, command, "market")) {
-        try printJson(&client, stdout, "market", .market, arg);
+        try print_json(&client, stdout, "market", .market, arg);
     } else if (std.mem.eql(u8, command, "trader")) {
-        try printJson(&client, stdout, "trader state", .trader, arg);
+        try print_json(&client, stdout, "trader state", .trader, arg);
     } else if (std.mem.eql(u8, command, "blockhash")) {
-        try printBlockhash(gpa, io, stdout);
+        try print_blockhash(gpa, io, stdout);
     } else if (std.mem.eql(u8, command, "register-dry")) {
-        try registerTraderDryRun(gpa, io, stdout);
+        try register_trader_dry_run(gpa, io, stdout);
     } else if (std.mem.eql(u8, command, "limit-dry")) {
-        try placeLimitDryRun(gpa, io, stdout, arg);
+        try place_limit_dry_run(gpa, io, stdout, arg);
     } else if (std.mem.eql(u8, command, "simulate-limit")) {
-        try simulatePlaceLimit(gpa, io, stdout, arg);
+        try simulate_place_limit(gpa, io, stdout, arg);
     } else if (std.mem.eql(u8, command, "simulate-register")) {
-        try simulateRegister(gpa, io, stdout);
+        try simulate_register(gpa, io, stdout);
     } else if (std.mem.eql(u8, command, "https-test")) {
-        try httpsTest(gpa, io, stdout);
+        try https_test(gpa, io, stdout);
     } else if (std.mem.eql(u8, command, "ws")) {
-        try wsDemo(gpa, io, stdout, arg);
+        try ws_demo(gpa, io, stdout, arg);
     } else {
         try stdout.writeAll("\n== exchange status ==\n");
-        try printJson(&client, stdout, "exchange status", .exchange_status, null);
+        try print_json(&client, stdout, "exchange status", .exchange_status, null);
         try stdout.writeAll("\n== SOL-PERP book ==\n");
-        try printOrderbook(&client, stdout, "SOL-PERP");
+        try print_orderbook(&client, stdout, "SOL-PERP");
     }
 }
 
 const Cmd = enum { exchange_snapshot, exchange_status, market, trader };
 
-fn printJson(
+fn print_json(
     client: *rise.PhoenixHttpClient,
     stdout: *Io.Writer,
     label: []const u8,
@@ -73,7 +73,7 @@ fn printJson(
         .market => client.markets_api().get_market(arg.?),
         .trader => client.traders_api().get_trader_state_snapshot(arg.?, null),
     } catch |err| {
-        try printError(client, stdout, label, err);
+        try print_error(client, stdout, label, err);
         return;
     };
     defer parsed.deinit();
@@ -83,13 +83,13 @@ fn printJson(
     try stdout.writeByte('\n');
 }
 
-fn printOrderbook(
+fn print_orderbook(
     client: *rise.PhoenixHttpClient,
     stdout: *Io.Writer,
     symbol: []const u8,
 ) !void {
     var parsed = client.orderbooks().get_orderbook(symbol, .{}) catch |err| {
-        try printError(client, stdout, "orderbook", err);
+        try print_error(client, stdout, "orderbook", err);
         return;
     };
     defer parsed.deinit();
@@ -110,7 +110,7 @@ fn printOrderbook(
     }
 }
 
-fn printError(
+fn print_error(
     client: *rise.PhoenixHttpClient,
     stdout: *Io.Writer,
     label: []const u8,
@@ -131,7 +131,7 @@ fn printError(
 /// 对照测试：用 std.http.Client 对 Phoenix WS 端点做 HTTP/1.1 Upgrade GET，
 /// 看 stdlib 自己能不能成功握手。如果也失败 → ALPN 缺失等 stdlib 限制；
 /// 如果成功 → 我们 ws/client.zig 还有 bug。
-fn httpsTest(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
+fn https_test(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     var client: std.http.Client = .{ .allocator = gpa, .io = io };
     defer client.deinit();
     var body: std.Io.Writer.Allocating = .init(gpa);
@@ -157,7 +157,12 @@ fn httpsTest(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
 /// 用 Phoenix `globalConfig`（链上确定存在的账户）当 payer，配合
 /// `sigVerify:false`，跳过账户存在性 / fee / 签名校验，让模拟器真正
 /// 走进 Phoenix 程序。program logs 会告诉我们字节是否被正确解析。
-fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8) !void {
+fn simulate_place_limit(
+    gpa: std.mem.Allocator,
+    io: Io,
+    stdout: *Io.Writer,
+    symbol: []const u8,
+) !void {
     const sol = rise.sol;
     const phoenix = rise.phoenix;
 
@@ -177,7 +182,8 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     // 用 currentAuthorities.rootAuthority 当占位 payer/trader —— 它是普通
     // wallet 不是 PDA、必定有余额、Solana 不会因为 PDA-as-payer 拒绝。
     // 真签名由 dummy 全零代替（sigVerify:false 时合法）。
-    const placeholder = try sol.Pubkey.from_base58(snap.value.exchange.currentAuthorities.rootAuthority);
+    const root_authority_b58 = snap.value.exchange.currentAuthorities.rootAuthority;
+    const placeholder = try sol.Pubkey.from_base58(root_authority_b58);
 
     const market_accs = try phoenix.snapshot.market_action_accounts_for(
         arena.allocator(),
@@ -223,13 +229,13 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     };
     defer sim.deinit();
 
-    try printSimResult(stdout, sim.value);
+    try print_sim_result(stdout, sim.value);
 }
 
 /// Same idea but for RegisterTrader. Easier to interpret because the account
 /// list is smaller (no orderbook/spline) so the program reaches further into
 /// validation before bailing.
-fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
+fn simulate_register(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     const sol = rise.sol;
     const phoenix = rise.phoenix;
 
@@ -266,10 +272,10 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
         return;
     };
     defer sim.deinit();
-    try printSimResult(stdout, sim.value);
+    try print_sim_result(stdout, sim.value);
 }
 
-fn printSimResult(stdout: *Io.Writer, v: std.json.Value) !void {
+fn print_sim_result(stdout: *Io.Writer, v: std.json.Value) !void {
     // sim 的 result 形如 {"context":{...},"value":{"err":...,"logs":[...],"unitsConsumed":...}}
     if (v != .object) {
         try stdout.writeAll("(non-object result)\n");
@@ -312,7 +318,12 @@ fn printSimResult(stdout: *Io.Writer, v: std.json.Value) !void {
 ///   - 构造完整的 PlaceLimitOrder 指令
 ///   - 用临时 keypair 签名（payer == trader == trader_account 占位，
 ///     真上链时换成实际的 Trader PDA）
-fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8) !void {
+fn place_limit_dry_run(
+    gpa: std.mem.Allocator,
+    io: Io,
+    stdout: *Io.Writer,
+    symbol: []const u8,
+) !void {
     const sol = rise.sol;
     const phoenix = rise.phoenix;
 
@@ -374,13 +385,15 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
     const b64 = try tx.to_base64(gpa);
     defer gpa.free(b64);
 
+    const wire_bytes = tx.message_bytes.len + tx.signatures.len * 64 + 4;
+    const b64_preview = b64[0..@min(120, b64.len)];
     try stdout.print(
         \\=== place_limit_order dry-run ===
         \\accounts: {d} keys, ix.data: {d} bytes
         \\transaction wire bytes: {d}
         \\transaction (base64, first 120 chars): {s}...
         \\
-    , .{ msg.account_keys.len, ix.data.len, tx.message_bytes.len + tx.signatures.len * 64 + 4, b64[0..@min(120, b64.len)] });
+    , .{ msg.account_keys.len, ix.data.len, wire_bytes, b64_preview });
 }
 
 /// End-to-end Solana pipeline rehearsal:
@@ -389,7 +402,7 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
 ///   - build a register_trader instruction
 ///   - compile into a Message and sign
 ///   - print the base64 wire transaction (you could `solana simulate <b64>`)
-fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
+fn register_trader_dry_run(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     const sol = rise.sol;
     const phoenix = rise.phoenix;
 
@@ -443,7 +456,7 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
 
 /// Connect to the Phoenix WebSocket, subscribe to L2 book for a symbol,
 /// print the first few messages, then close.
-fn wsDemo(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8) !void {
+fn ws_demo(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8) !void {
     const target = if (std.mem.eql(u8, symbol, "echo"))
         "wss://echo.websocket.events"
     else if (std.mem.eql(u8, symbol, "binance"))
@@ -496,7 +509,7 @@ fn wsDemo(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8
     }
 }
 
-fn printBlockhash(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
+fn print_blockhash(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     var rpc = try rise.sol.rpc.Client.init(gpa, io, rise.sol.rpc.default_rpc_url);
     defer rpc.deinit();
     var parsed = try rpc.get_latest_blockhash(.confirmed);

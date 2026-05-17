@@ -17,6 +17,7 @@
 //! Run with: `zig build tui -- SOL` (or BTC / ETH).
 
 const std = @import("std");
+const assert = std.debug.assert;
 const Io = std.Io;
 const vaxis = @import("vaxis");
 const rise = @import("gradience_bot");
@@ -39,7 +40,7 @@ const WsErr = struct {
     pub fn slice(self: *const WsErr) []const u8 {
         return self.buf[0..self.len];
     }
-    pub fn fromBytes(b: []const u8) WsErr {
+    pub fn from_bytes(b: []const u8) WsErr {
         var out: WsErr = .{ .buf = undefined, .len = @intCast(@min(b.len, 96)) };
         @memcpy(out.buf[0..out.len], b[0..out.len]);
         return out;
@@ -83,7 +84,7 @@ const Snap = struct {
     pub fn err(self: *const Snap) ?[]const u8 {
         return if (self.last_err_len == 0) null else self.last_err_buf[0..self.last_err_len];
     }
-    pub fn statusMsg(self: *const Snap) ?[]const u8 {
+    pub fn status_msg(self: *const Snap) ?[]const u8 {
         return if (self.status_len == 0) null else self.status_buf[0..self.status_len];
     }
 };
@@ -103,16 +104,9 @@ pub fn main(init: std.process.Init) !void {
 
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     var symbol_buf: [16]u8 = undefined;
-    const symbol: []const u8 = blk: {
-        if (args.len > 1) {
-            const len = @min(args[1].len, symbol_buf.len);
-            @memcpy(symbol_buf[0..len], args[1][0..len]);
-            break :blk symbol_buf[0..len];
-        }
-        const s = "SOL";
-        @memcpy(symbol_buf[0..s.len], s);
-        break :blk symbol_buf[0..s.len];
-    };
+    const symbol = parse_symbol_arg(args, &symbol_buf);
+    assert(symbol.len > 0);
+    assert(symbol.len <= symbol_buf.len);
 
     var snap: Snap = .{ .symbol = symbol };
 
@@ -130,26 +124,12 @@ pub fn main(init: std.process.Init) !void {
     try vx.enterAltScreen(tty.writer());
     try vx.queryTerminal(tty.writer(), .fromSeconds(1));
 
-    // Block until the first winsize so layout has real dimensions.
-    while (true) {
-        switch (try loop.nextEvent()) {
-            .key_press => |key| if (key.matches('c', .{ .ctrl = true })) return,
-            .winsize => |ws| {
-                try vx.resize(alloc, tty.writer(), ws);
-                break;
-            },
-            else => {},
-        }
-    }
+    if (!try wait_initial_winsize(&loop, &vx, &tty, alloc)) return;
 
-    // Start the WebSocket worker. It will post `book` / `ws_err` /
-    // `ws_status` events into the loop's queue. The thread is detached
-    // and torn down by process exit when main returns.
-    //
-    // The worker uses page_allocator (not the main GPA) on purpose:
-    // it lives the entire process lifetime, holds large buffers and a
+    // The worker uses page_allocator (not the main GPA) on purpose: it
+    // lives the entire process lifetime, holds large buffers and a
     // subprocess, and there is no clean way to wake it from a blocking
-    // `recv_frame` to free anything before main returns. Using a
+    // `recv_frame` to free anything before `main` returns. Using a
     // tracking allocator like DebugAllocator would otherwise report
     // false-positive leaks on shutdown. The OS reclaims everything
     // (heap pages, subprocess, sockets) when the process exits.
@@ -159,11 +139,63 @@ pub fn main(init: std.process.Init) !void {
         .loop = &loop,
         .symbol = symbol,
     };
-    var worker_thread = try std.Thread.spawn(.{}, workerMain, .{&ctx});
+    var worker_thread = try std.Thread.spawn(.{}, worker_main, .{&ctx});
     worker_thread.detach();
 
     try render(&vx, &tty, &snap, io);
+    try run_event_loop(&loop, &vx, &tty, &snap, alloc, io);
+}
 
+/// Pick the trading symbol from argv, defaulting to "SOL". The output
+/// always points into `out`, so the slice stays valid for the lifetime
+/// of the caller's stack frame even after `args` is freed.
+fn parse_symbol_arg(args: []const []const u8, out: *[16]u8) []const u8 {
+    assert(out.len >= 3);
+    if (args.len > 1 and args[1].len > 0) {
+        const len = @min(args[1].len, out.len);
+        assert(len > 0);
+        @memcpy(out[0..len], args[1][0..len]);
+        return out[0..len];
+    }
+    const default_symbol = "SOL";
+    comptime assert(default_symbol.len <= 16);
+    @memcpy(out[0..default_symbol.len], default_symbol);
+    return out[0..default_symbol.len];
+}
+
+/// Drain the event queue until the first `winsize` so the renderer
+/// never sees a zero-dimension window. Returns false if the user
+/// pressed Ctrl-C before any winsize arrived.
+fn wait_initial_winsize(
+    loop: *LoopT,
+    vx: *vaxis.Vaxis,
+    tty: *vaxis.Tty,
+    alloc: std.mem.Allocator,
+) !bool {
+    while (true) {
+        switch (try loop.nextEvent()) {
+            .key_press => |key| if (key.matches('c', .{ .ctrl = true })) return false,
+            .winsize => |ws| {
+                try vx.resize(alloc, tty.writer(), ws);
+                assert(ws.cols > 0 or ws.rows > 0);
+                return true;
+            },
+            else => {},
+        }
+    }
+}
+
+/// Main event loop. Returns on `q` or Ctrl-C. The loop is genuinely
+/// non-terminating until a quit key arrives, so the unbounded `while`
+/// is asserted as intentional.
+fn run_event_loop(
+    loop: *LoopT,
+    vx: *vaxis.Vaxis,
+    tty: *vaxis.Tty,
+    snap: *Snap,
+    alloc: std.mem.Allocator,
+    io: Io,
+) !void {
     while (true) {
         const ev = try loop.nextEvent();
         switch (ev) {
@@ -172,49 +204,52 @@ pub fn main(init: std.process.Init) !void {
                 if (key.matches('q', .{})) return;
             },
             .winsize => |ws| try vx.resize(alloc, tty.writer(), ws),
-            .book => |b| {
-                snap.slot = b.slot;
-                snap.bids_total = b.bid_count;
-                snap.asks_total = b.ask_count;
-                @memcpy(snap.bids[0..b.bid_count], b.bids[0..b.bid_count]);
-                @memcpy(snap.asks[0..b.ask_count], b.asks[0..b.ask_count]);
-                if (b.bid_count > 0 and b.ask_count > 0) {
-                    snap.mid = (b.bids[0][0] + b.asks[0][0]) / 2.0;
-                }
-                snap.last_ok_ms = nowMs(io);
-                snap.last_err_len = 0;
-                snap.updates +%= 1;
-            },
-            .ws_err => |e| {
-                const s = e.slice();
-                snap.last_err_len = @min(s.len, snap.last_err_buf.len);
-                @memcpy(snap.last_err_buf[0..snap.last_err_len], s[0..snap.last_err_len]);
-            },
-            .ws_status => |e| {
-                const s = e.slice();
-                snap.status_len = @min(s.len, snap.status_buf.len);
-                @memcpy(snap.status_buf[0..snap.status_len], s[0..snap.status_len]);
-            },
+            .book => |b| apply_book(snap, b, io),
+            .ws_err => |e| copy_into(&snap.last_err_buf, &snap.last_err_len, e.slice()),
+            .ws_status => |e| copy_into(&snap.status_buf, &snap.status_len, e.slice()),
         }
-        try render(&vx, &tty, &snap, io);
+        try render(vx, tty, snap, io);
     }
+}
+
+fn apply_book(snap: *Snap, b: BookUpdate, io: Io) void {
+    assert(b.bid_count <= ROWS_TO_SHOW);
+    assert(b.ask_count <= ROWS_TO_SHOW);
+    snap.slot = b.slot;
+    snap.bids_total = b.bid_count;
+    snap.asks_total = b.ask_count;
+    @memcpy(snap.bids[0..b.bid_count], b.bids[0..b.bid_count]);
+    @memcpy(snap.asks[0..b.ask_count], b.asks[0..b.ask_count]);
+    if (b.bid_count > 0 and b.ask_count > 0) {
+        snap.mid = (b.bids[0][0] + b.asks[0][0]) / 2.0;
+    }
+    snap.last_ok_ms = now_unix_ms(io);
+    snap.last_err_len = 0;
+    snap.updates +%= 1;
+}
+
+fn copy_into(dest: []u8, len_out: *usize, src: []const u8) void {
+    const n = @min(src.len, dest.len);
+    @memcpy(dest[0..n], src[0..n]);
+    len_out.* = n;
+    assert(len_out.* <= dest.len);
 }
 
 // ---------------------------------------------------------------------------
 // Worker thread: WebSocket -> Event queue
 // ---------------------------------------------------------------------------
 
-fn workerMain(ctx: *WorkerCtx) void {
+fn worker_main(ctx: *WorkerCtx) void {
     while (true) {
-        runOnce(ctx) catch |err| {
-            postErr(ctx.loop, "ws reconnect: ", @errorName(err));
+        run_once(ctx) catch |err| {
+            post_err(ctx.loop, "ws reconnect: ", @errorName(err));
         };
         // Backoff before reconnecting on error / disconnect.
         ctx.io.sleep(.fromSeconds(2), .real) catch return;
     }
 }
 
-fn runOnce(ctx: *WorkerCtx) !void {
+fn run_once(ctx: *WorkerCtx) !void {
     const conn = try rise.ws.connect(ctx.allocator, ctx.io, "wss://perp-api.phoenix.trade/v1/ws", .{
         .ca_mode = .system_roots,
         .tls_backend = .openssl_proxy,
@@ -223,19 +258,22 @@ fn runOnce(ctx: *WorkerCtx) !void {
 
     // Subscribe to l2Book for the requested symbol.
     var sub_buf: [256]u8 = undefined;
-    const sub = try std.fmt.bufPrint(&sub_buf, "{{\"type\":\"subscribe\",\"subscription\":{{\"channel\":\"l2Book\",\"coin\":\"{s}\"}}}}", .{ctx.symbol});
+    const sub_template =
+        \\{{"type":"subscribe","subscription":{{"channel":"l2Book","coin":"{s}"}}}}
+    ;
+    const sub = try std.fmt.bufPrint(&sub_buf, sub_template, .{ctx.symbol});
     try conn.send_text(sub);
-    postStatus(ctx.loop, "connecting...");
+    post_status(ctx.loop, "connecting...");
 
     while (true) {
         const f = try conn.recv_frame();
         if (f.opcode != .text) continue;
         const payload = f.payload;
-        try handleFrame(ctx.loop, payload);
+        try handle_frame(ctx.loop, payload);
     }
 }
 
-fn handleFrame(loop: *LoopT, payload: []const u8) !void {
+fn handle_frame(loop: *LoopT, payload: []const u8) !void {
     // Phoenix sends three top-level kinds we care about:
     //   {"channel":"subscriptionStatus","status":"subscribed",...}
     //   {"channel":"l2Book","coin":"SOL","slot":N,"bids":[[p,s],...],"asks":[...]}
@@ -245,24 +283,24 @@ fn handleFrame(loop: *LoopT, payload: []const u8) !void {
     // and that allocates. Instead we do a tiny structural sniff to
     // dispatch, then parse only the bits we need.
     if (std.mem.indexOf(u8, payload, "\"channel\":\"l2Book\"") != null) {
-        const update = parseL2Book(payload) catch |err| {
-            postErr(loop, "parse l2Book: ", @errorName(err));
+        const update = parse_l2_book(payload) catch |err| {
+            post_err(loop, "parse l2Book: ", @errorName(err));
             return;
         };
         _ = try loop.tryPostEvent(.{ .book = update });
         return;
     }
     if (std.mem.indexOf(u8, payload, "\"channel\":\"subscriptionStatus\"") != null) {
-        postStatus(loop, "subscribed");
+        post_status(loop, "subscribed");
         return;
     }
     if (std.mem.indexOf(u8, payload, "\"channel\":\"error\"") != null) {
-        postErr(loop, "server: ", payload);
+        post_err(loop, "server: ", payload);
         return;
     }
 }
 
-fn parseL2Book(payload: []const u8) !BookUpdate {
+fn parse_l2_book(payload: []const u8) !BookUpdate {
     // Minimal struct that matches the bits we need; std.json will
     // ignore everything else when ignore_unknown_fields is set.
     const Msg = struct {
@@ -289,20 +327,20 @@ fn parseL2Book(payload: []const u8) !BookUpdate {
     return out;
 }
 
-fn postErr(loop: *LoopT, prefix: []const u8, msg: []const u8) void {
+fn post_err(loop: *LoopT, prefix: []const u8, msg: []const u8) void {
     var combined: [96]u8 = undefined;
     const n = std.fmt.bufPrint(&combined, "{s}{s}", .{ prefix, msg }) catch combined[0..0];
-    _ = loop.tryPostEvent(.{ .ws_err = WsErr.fromBytes(n) }) catch {};
+    _ = loop.tryPostEvent(.{ .ws_err = WsErr.from_bytes(n) }) catch {};
 }
-fn postStatus(loop: *LoopT, msg: []const u8) void {
-    _ = loop.tryPostEvent(.{ .ws_status = WsErr.fromBytes(msg) }) catch {};
+fn post_status(loop: *LoopT, msg: []const u8) void {
+    _ = loop.tryPostEvent(.{ .ws_status = WsErr.from_bytes(msg) }) catch {};
 }
 
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
 
-fn nowMs(io: Io) i64 {
+fn now_unix_ms(io: Io) i64 {
     const ts = Io.Clock.now(.real, io);
     return @intCast(@divTrunc(ts.nanoseconds, std.time.ns_per_ms));
 }
@@ -310,7 +348,7 @@ fn nowMs(io: Io) i64 {
 fn render(vx: *vaxis.Vaxis, tty: *vaxis.Tty, snap: *const Snap, io: Io) !void {
     const win = vx.window();
     win.clear();
-    paint(win, snap, nowMs(io));
+    paint(win, snap, now_unix_ms(io));
     try vx.render(tty.writer());
 }
 
@@ -324,27 +362,27 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
         " Phoenix WS | {s} | mid={d:.4} | slot={d:.0} | upd#{d} | t={d}ms ",
         .{ snap.symbol, snap.mid, snap.slot, snap.updates, ago_ms },
     ) catch " status ";
-    fillRow(win, 0, status_text, Style.status);
+    fill_row(win, 0, status_text, Style.status);
 
     var top: u16 = if (win.height >= 2) 2 else 1;
     if (snap.err()) |e| {
         if (win.height >= 3) {
             var err_buf: [160]u8 = undefined;
             const txt = std.fmt.bufPrint(&err_buf, " err: {s} ", .{e}) catch " err ";
-            fillRow(win, 1, txt, .{ .fg = .{ .rgb = .{ 0xff, 0x40, 0x40 } } });
+            fill_row(win, 1, txt, .{ .fg = .{ .rgb = .{ 0xff, 0x40, 0x40 } } });
             top = 3;
         }
-    } else if (snap.statusMsg()) |s| {
+    } else if (snap.status_msg()) |s| {
         if (snap.updates == 0 and win.height >= 3) {
             var sbuf: [160]u8 = undefined;
             const txt = std.fmt.bufPrint(&sbuf, " {s} ", .{s}) catch " ... ";
-            fillRow(win, 1, txt, Style.dim);
+            fill_row(win, 1, txt, Style.dim);
             top = 3;
         }
     }
 
     const hint = " [q]quit  [Ctrl-C]quit ";
-    fillRow(win, win.height -| 1, hint, Style.status);
+    fill_row(win, win.height -| 1, hint, Style.status);
 
     const middle_h: u16 = (win.height -| top) -| 1;
     if (middle_h == 0 or win.width < 2) return;
@@ -358,56 +396,63 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
         .height = middle_h,
     });
 
-    writeAsciiAt(left, 0, 0, " BIDS  (price x size)", Style.dim);
-    writeAsciiAt(right, 0, 0, " ASKS  (price x size)", Style.dim);
+    write_ascii_at(left, 0, 0, " BIDS  (price x size)", Style.dim);
+    write_ascii_at(right, 0, 0, " ASKS  (price x size)", Style.dim);
 
     var row_buf: [128]u8 = undefined;
     const max_rows: usize = if (middle_h > 1) middle_h - 1 else 0;
     const bids_n = @min(snap.bids_total, max_rows);
     const asks_n = @min(snap.asks_total, max_rows);
 
+    const row_fmt = "  {d:>12.4} x {d:<12.4}";
     var i: usize = 0;
     while (i < bids_n) : (i += 1) {
-        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} x {d:<12.4}", .{ snap.bids[i][0], snap.bids[i][1] }) catch continue;
-        writeAsciiAt(left, 0, @intCast(i + 1), txt, Style.bid);
+        const args = .{ snap.bids[i][0], snap.bids[i][1] };
+        const txt = std.fmt.bufPrint(&row_buf, row_fmt, args) catch continue;
+        write_ascii_at(left, 0, @intCast(i + 1), txt, Style.bid);
     }
     i = 0;
     while (i < asks_n) : (i += 1) {
-        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} x {d:<12.4}", .{ snap.asks[i][0], snap.asks[i][1] }) catch continue;
-        writeAsciiAt(right, 0, @intCast(i + 1), txt, Style.ask);
+        const args = .{ snap.asks[i][0], snap.asks[i][1] };
+        const txt = std.fmt.bufPrint(&row_buf, row_fmt, args) catch continue;
+        write_ascii_at(right, 0, @intCast(i + 1), txt, Style.ask);
     }
 }
 
-fn fillRow(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void {
-    writeAsciiAt(win, 0, y, text, style);
+fn fill_row(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void {
+    write_ascii_at(win, 0, y, text, style);
     var x: u16 = @intCast(@min(text.len, win.width));
     while (x < win.width) : (x += 1) {
         win.writeCell(x, y, .{ .char = .{ .grapheme = " ", .width = 1 }, .style = style });
     }
 }
 
-fn writeAsciiAt(win: vaxis.Window, x0: u16, y: u16, text: []const u8, style: vaxis.Style) void {
+fn write_ascii_at(win: vaxis.Window, x0: u16, y: u16, text: []const u8, style: vaxis.Style) void {
     if (y >= win.height) return;
     for (text, 0..) |b, i| {
         const x: u16 = x0 + @as(u16, @intCast(i));
         if (x >= win.width) return;
-        const ch: []const u8 = if (b < 0x20 or b >= 0x7f) "?" else asciiCell(b);
+        const ch: []const u8 = if (b < 0x20 or b >= 0x7f) "?" else ascii_cell(b);
         win.writeCell(x, y, .{ .char = .{ .grapheme = ch, .width = 1 }, .style = style });
     }
 }
 
-fn asciiCell(b: u8) []const u8 {
+fn ascii_cell(b: u8) []const u8 {
     return ascii_glyphs[b - 0x20 .. b - 0x20 + 1];
 }
 
-const ascii_glyphs: [95]u8 =
-    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~".*;
+const ascii_glyphs: [95]u8 = (" !\"#$%&'()*+,-./" ++
+    "0123456789:;<=>?" ++
+    "@ABCDEFGHIJKLMNO" ++
+    "PQRSTUVWXYZ[\\]^_" ++
+    "`abcdefghijklmno" ++
+    "pqrstuvwxyz{|}~").*;
 
 // ---------------------------------------------------------------------------
 // Tests (headless paint)
 // ---------------------------------------------------------------------------
 
-fn fakeWindow(screen: *vaxis.Screen) vaxis.Window {
+fn fake_window(screen: *vaxis.Screen) vaxis.Window {
     return .{
         .x_off = 0,
         .y_off = 0,
@@ -419,7 +464,7 @@ fn fakeWindow(screen: *vaxis.Screen) vaxis.Window {
     };
 }
 
-fn testPaintAt(width: u16, height: u16, snap: *const Snap) !void {
+fn test_paint_at(width: u16, height: u16, snap: *const Snap) !void {
     var screen = try vaxis.Screen.init(std.testing.allocator, .{
         .rows = height,
         .cols = width,
@@ -427,17 +472,17 @@ fn testPaintAt(width: u16, height: u16, snap: *const Snap) !void {
         .y_pixel = 0,
     });
     defer screen.deinit(std.testing.allocator);
-    paint(fakeWindow(&screen), snap, 0);
+    paint(fake_window(&screen), snap, 0);
 }
 
 test "paint does not panic on 0x0 window" {
     const snap: Snap = .{ .symbol = "SOL" };
-    try testPaintAt(0, 0, &snap);
+    try test_paint_at(0, 0, &snap);
 }
 
 test "paint does not panic on tiny 1x1 window" {
     const snap: Snap = .{ .symbol = "SOL" };
-    try testPaintAt(1, 1, &snap);
+    try test_paint_at(1, 1, &snap);
 }
 
 test "paint does not panic on a typical 80x24 terminal" {
@@ -448,7 +493,7 @@ test "paint does not panic on a typical 80x24 terminal" {
         snap.bids[i] = .{ 86.20 - @as(f64, @floatFromInt(i)) * 0.01, 100.0 };
         snap.asks[i] = .{ 86.22 + @as(f64, @floatFromInt(i)) * 0.01, 100.0 };
     }
-    try testPaintAt(80, 24, &snap);
+    try test_paint_at(80, 24, &snap);
 }
 
 test "paint with last_err shows the error row" {
@@ -456,7 +501,7 @@ test "paint with last_err shows the error row" {
     const e = "ServerClosed";
     @memcpy(snap.last_err_buf[0..e.len], e);
     snap.last_err_len = e.len;
-    try testPaintAt(80, 24, &snap);
+    try test_paint_at(80, 24, &snap);
 }
 
 test "paint output is ASCII-only — no UTF-8 graphemes" {
@@ -478,7 +523,7 @@ test "paint output is ASCII-only — no UTF-8 graphemes" {
         .y_pixel = 0,
     });
     defer screen.deinit(std.testing.allocator);
-    paint(fakeWindow(&screen), &snap, 0);
+    paint(fake_window(&screen), &snap, 0);
 
     for (screen.buf, 0..) |cell, idx| {
         const g = cell.char.grapheme;
@@ -501,5 +546,5 @@ test "paint clips correctly when window is shorter than bids count" {
         snap.bids[i] = .{ 86.20, 100.0 };
         snap.asks[i] = .{ 86.22, 100.0 };
     }
-    try testPaintAt(80, 4, &snap);
+    try test_paint_at(80, 4, &snap);
 }

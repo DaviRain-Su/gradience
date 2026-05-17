@@ -37,7 +37,8 @@ pub fn market_action_accounts_for(
 
     const orderbook = Pubkey.from_base58(market.marketPubkey) catch return error.InvalidPubkey;
     const spline = Pubkey.from_base58(market.splinePubkey) catch return error.InvalidPubkey;
-    const perp_asset_map = Pubkey.from_base58(snapshot.exchange.perpAssetMap) catch return error.InvalidPubkey;
+    const perp_asset_map_b58 = snapshot.exchange.perpAssetMap;
+    const perp_asset_map = Pubkey.from_base58(perp_asset_map_b58) catch return error.InvalidPubkey;
 
     const gti = try arena.alloc(Pubkey, snapshot.exchange.globalTraderIndex.len);
     for (snapshot.exchange.globalTraderIndex, 0..) |s, i| {

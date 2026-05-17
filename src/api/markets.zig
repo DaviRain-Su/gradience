@@ -18,18 +18,18 @@ pub const StatsHistoryParams = struct {
 /// actually need to drive instruction builders. Unknown fields are ignored.
 pub const MarketConfig = struct {
     symbol: []const u8,
-    @"assetId": u32,
-    @"marketStatus": []const u8,
-    @"marketPubkey": []const u8,
-    @"splinePubkey": []const u8,
-    @"tickSize": u64,
-    @"baseLotsDecimals": u8,
-    @"takerFee": f64,
-    @"makerFee": f64,
-    @"fundingIntervalSeconds": u64,
-    @"fundingPeriodSeconds": u64,
-    @"maxFundingRatePerInterval": u64,
-    @"isolatedOnly": bool,
+    assetId: u32,
+    marketStatus: []const u8,
+    marketPubkey: []const u8,
+    splinePubkey: []const u8,
+    tickSize: u64,
+    baseLotsDecimals: u8,
+    takerFee: f64,
+    makerFee: f64,
+    fundingIntervalSeconds: u64,
+    fundingPeriodSeconds: u64,
+    maxFundingRatePerInterval: u64,
+    isolatedOnly: bool,
 };
 
 pub const Client = struct {

@@ -367,7 +367,8 @@ pub fn cancel_stop_loss(
     try data.appendSlice(allocator, &D.cancel_stop_loss);
     try data.append(allocator, @intFromEnum(p.execution_direction));
 
-    const stop_loss_pda = (try @import("constants.zig").stop_loss_address(p.trader_account, p.asset_id)).address;
+    const stop_loss = try @import("constants.zig").stop_loss_address(p.trader_account, p.asset_id);
+    const stop_loss_pda = stop_loss.address;
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);

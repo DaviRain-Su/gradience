@@ -59,7 +59,8 @@ pub const Url = struct {
         var port: u16 = if (secure) 443 else 80;
         if (std.mem.lastIndexOfScalar(u8, authority, ':')) |colon| {
             host = authority[0..colon];
-            port = std.fmt.parseInt(u16, authority[colon + 1 ..], 10) catch return error.InvalidPort;
+            port = std.fmt.parseInt(u16, authority[colon + 1 ..], 10) catch
+                return error.InvalidPort;
         }
 
         return .{ .secure = secure, .host = host, .port = port, .path = path };
@@ -196,7 +197,8 @@ pub const Connection = struct {
         // Buffered read into recv_scratch[0..]; expand as needed.
         var have: usize = 0;
         while (true) {
-            const parsed = frame.parse_frame(self.recv_scratch[0..have], self.recv_scratch) catch |err| switch (err) {
+            const buf = self.recv_scratch[0..have];
+            const parsed = frame.parse_frame(buf, self.recv_scratch) catch |err| switch (err) {
                 error.NeedMoreData => {
                     if (have == self.recv_scratch.len) return error.PayloadTooLarge;
                     const n = try self.read_some(self.recv_scratch[have..]);

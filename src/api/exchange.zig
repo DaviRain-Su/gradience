@@ -18,35 +18,35 @@ const Error = http.Error;
 // ---------------------------------------------------------------------------
 
 pub const Authorities = struct {
-    @"rootAuthority": []const u8,
-    @"riskAuthority": []const u8,
-    @"marketAuthority": []const u8,
-    @"oracleAuthority": []const u8,
+    rootAuthority: []const u8,
+    riskAuthority: []const u8,
+    marketAuthority: []const u8,
+    oracleAuthority: []const u8,
 };
 
 pub const Exchange = struct {
-    @"programId": []const u8,
-    @"globalConfig": []const u8,
-    @"perpAssetMap": []const u8,
-    @"globalTraderIndex": []const []const u8,
-    @"activeTraderBuffer": []const []const u8,
-    @"canonicalMint": []const u8,
-    @"usdcMint": []const u8,
-    @"globalVault": []const u8,
-    @"currentAuthorities": Authorities,
-    @"active": bool,
+    programId: []const u8,
+    globalConfig: []const u8,
+    perpAssetMap: []const u8,
+    globalTraderIndex: []const []const u8,
+    activeTraderBuffer: []const []const u8,
+    canonicalMint: []const u8,
+    usdcMint: []const u8,
+    globalVault: []const u8,
+    currentAuthorities: Authorities,
+    active: bool,
 };
 
 pub const Market = struct {
     symbol: []const u8,
-    @"assetId": u32,
-    @"marketStatus": []const u8,
-    @"marketPubkey": []const u8,
-    @"splinePubkey": []const u8,
-    @"tickSize": u64,
-    @"baseLotsDecimals": i8,
-    @"takerFee": f64,
-    @"makerFee": f64,
+    assetId: u32,
+    marketStatus: []const u8,
+    marketPubkey: []const u8,
+    splinePubkey: []const u8,
+    tickSize: u64,
+    baseLotsDecimals: i8,
+    takerFee: f64,
+    makerFee: f64,
 };
 
 pub const ExchangeSnapshot = struct {

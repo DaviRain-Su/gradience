@@ -87,11 +87,23 @@ test "borsh primitives" {
 
     try std.testing.expectEqualSlices(u8, &.{
         0xab,
-        0xef, 0xbe,
-        0xef, 0xbe, 0xad, 0xde,
-        0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x01,
+        0xef,
+        0xbe,
+        0xef,
+        0xbe,
+        0xad,
+        0xde,
+        0xef,
+        0xcd,
+        0xab,
+        0x89,
+        0x67,
+        0x45,
+        0x23,
         0x01,
-        0x11, 0x22,
+        0x01,
+        0x11,
+        0x22,
     }, list.items);
 }
 
@@ -111,6 +123,7 @@ test "i64 round-trips negatives correctly" {
     var w = writer(&list, std.testing.allocator);
 
     try w.write_i64_le(-1);
-    // -1 as i64 LE = 0xff repeated 8 times
-    try std.testing.expectEqualSlices(u8, &.{ 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }, list.items);
+    // -1 as i64 LE = 0xff repeated 8 times.
+    const expected: [8]u8 = @splat(0xff);
+    try std.testing.expectEqualSlices(u8, &expected, list.items);
 }
