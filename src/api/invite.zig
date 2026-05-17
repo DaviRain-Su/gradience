@@ -41,7 +41,7 @@ pub const CheckWalletResponse = struct {
 pub const Client = struct {
     transport: *Transport,
 
-    pub fn activateInvite(
+    pub fn activate_invite(
         self: Client,
         request: ActivateRequest,
     ) Error!std.json.Parsed(ActivateResponse) {
@@ -60,7 +60,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn activateInviteWithReferral(
+    pub fn activate_invite_with_referral(
         self: Client,
         request: ActivateWithReferralRequest,
     ) Error!std.json.Parsed(ActivateResponse) {
@@ -79,7 +79,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn validateInvite(
+    pub fn validate_invite(
         self: Client,
         request: ValidateRequest,
     ) Error!std.json.Parsed(ValidateResponse) {
@@ -98,7 +98,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn checkWallet(
+    pub fn check_wallet(
         self: Client,
         wallet: []const u8,
     ) Error!std.json.Parsed(CheckWalletResponse) {

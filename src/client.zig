@@ -43,13 +43,13 @@ pub const PhoenixHttpClient = struct {
     pub fn exchanges(self: *PhoenixHttpClient) exchange.Client {
         return .{ .transport = &self.transport };
     }
-    pub fn marketsApi(self: *PhoenixHttpClient) markets.Client {
+    pub fn markets_api(self: *PhoenixHttpClient) markets.Client {
         return .{ .transport = &self.transport };
     }
     pub fn orderbooks(self: *PhoenixHttpClient) orderbook.Client {
         return .{ .transport = &self.transport };
     }
-    pub fn tradersApi(self: *PhoenixHttpClient) traders.Client {
+    pub fn traders_api(self: *PhoenixHttpClient) traders.Client {
         return .{ .transport = &self.transport };
     }
     pub fn fundings(self: *PhoenixHttpClient) funding.Client {
@@ -58,7 +58,7 @@ pub const PhoenixHttpClient = struct {
 
     /// Last structured server error, if the most recent call failed with
     /// `error.PhoenixHttpFailure`. Borrowed; valid until the next request.
-    pub fn lastError(self: *PhoenixHttpClient) ?PhoenixHttpError {
+    pub fn last_error(self: *PhoenixHttpClient) ?PhoenixHttpError {
         return self.transport.last_error;
     }
 };

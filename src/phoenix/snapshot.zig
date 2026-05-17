@@ -2,7 +2,7 @@
 //! inputs `phoenix.ixs.*` builders expect.
 //!
 //! This is the bridge between "HTTP API response" and "Solana instruction":
-//!   1. Fetch snapshot via `client.exchanges().getSnapshotTyped()`.
+//!   1. Fetch snapshot via `client.exchanges().get_snapshot_typed()`.
 //!   2. Call `marketActionAccountsFor(snapshot, symbol)` to get
 //!      `MarketActionAccounts` (orderbook, spline, perp_asset_map, the two
 //!      arena lists, etc.) plus the per-market trader/payer fields.
@@ -33,7 +33,7 @@ pub fn marketActionAccountsFor(
     trader: Pubkey,
     trader_account: Pubkey,
 ) Error!ixs.MarketActionAccounts {
-    const market = snapshot.findMarket(symbol) orelse return error.UnknownSymbol;
+    const market = snapshot.find_market(symbol) orelse return error.UnknownSymbol;
 
     const orderbook = Pubkey.from_base58(market.marketPubkey) catch return error.InvalidPubkey;
     const spline = Pubkey.from_base58(market.splinePubkey) catch return error.InvalidPubkey;
@@ -64,7 +64,7 @@ pub fn marketScaleFor(
     snapshot: api_exchange.ExchangeSnapshot,
     symbol: []const u8,
 ) Error!math.MarketScale {
-    const market = snapshot.findMarket(symbol) orelse return error.UnknownSymbol;
+    const market = snapshot.find_market(symbol) orelse return error.UnknownSymbol;
     return .{
         .tick_size = market.tickSize,
         .base_lots_decimals = market.baseLotsDecimals,

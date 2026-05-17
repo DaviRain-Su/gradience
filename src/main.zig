@@ -68,10 +68,10 @@ fn printJson(
     arg: ?[]const u8,
 ) !void {
     var parsed = switch (cmd) {
-        .exchange_snapshot => client.exchanges().getSnapshot(),
-        .exchange_status => client.exchanges().getStatus(),
-        .market => client.marketsApi().getMarket(arg.?),
-        .trader => client.tradersApi().getTraderStateSnapshot(arg.?, null),
+        .exchange_snapshot => client.exchanges().get_snapshot(),
+        .exchange_status => client.exchanges().get_status(),
+        .market => client.markets_api().get_market(arg.?),
+        .trader => client.traders_api().get_trader_state_snapshot(arg.?, null),
     } catch |err| {
         try printError(client, stdout, label, err);
         return;
@@ -88,7 +88,7 @@ fn printOrderbook(
     stdout: *Io.Writer,
     symbol: []const u8,
 ) !void {
-    var parsed = client.orderbooks().getOrderbook(symbol, .{}) catch |err| {
+    var parsed = client.orderbooks().get_orderbook(symbol, .{}) catch |err| {
         try printError(client, stdout, "orderbook", err);
         return;
     };
@@ -117,7 +117,7 @@ fn printError(
     err: anyerror,
 ) !void {
     try stdout.print("[{s}] error: {s}\n", .{ label, @errorName(err) });
-    if (client.lastError()) |srv| {
+    if (client.last_error()) |srv| {
         try stdout.print(
             "  status={d} code={?s} message={?s}\n",
             .{ srv.status, srv.code, srv.message },
@@ -163,7 +163,7 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
 
     var client: rise.PhoenixHttpClient = try .init(gpa, io, .{});
     defer client.deinit();
-    var snap = try client.exchanges().getSnapshotTyped();
+    var snap = try client.exchanges().get_snapshot_typed();
     defer snap.deinit();
 
     const scale = try phoenix.snapshot.marketScaleFor(snap.value, symbol);
@@ -216,7 +216,7 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
 
     var sim = rpc.simulate_transaction(tx) catch |err| {
         try stdout.print("simulate error: {s}\n", .{@errorName(err)});
-        if (client.lastError()) |le| {
+        if (client.last_error()) |le| {
             try stdout.print("  last server err: code={?s} msg={?s}\n", .{ le.code, le.message });
         }
         return;
@@ -235,7 +235,7 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
 
     var client: rise.PhoenixHttpClient = try .init(gpa, io, .{});
     defer client.deinit();
-    var snap = try client.exchanges().getSnapshotTyped();
+    var snap = try client.exchanges().get_snapshot_typed();
     defer snap.deinit();
     const payer = try sol.Pubkey.from_base58(snap.value.exchange.currentAuthorities.rootAuthority);
 
@@ -319,10 +319,10 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
     var client: rise.PhoenixHttpClient = try .init(gpa, io, .{});
     defer client.deinit();
 
-    var snap = try client.exchanges().getSnapshotTyped();
+    var snap = try client.exchanges().get_snapshot_typed();
     defer snap.deinit();
 
-    const market = snap.value.findMarket(symbol) orelse {
+    const market = snap.value.find_market(symbol) orelse {
         try stdout.print("symbol {s} not found in snapshot\n", .{symbol});
         return;
     };

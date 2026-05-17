@@ -26,7 +26,7 @@ pub const TraderMarketPnLQueryParams = struct {
 pub const Client = struct {
     transport: *Transport,
 
-    pub fn getTrader(
+    pub fn get_trader(
         self: Client,
         pubkey: []const u8,
     ) Error!std.json.Parsed(std.json.Value) {
@@ -37,7 +37,7 @@ pub const Client = struct {
         return self.transport.send_json(std.json.Value, .GET, path.written(), .{});
     }
 
-    pub fn getTraderState(
+    pub fn get_trader_state(
         self: Client,
         authority: []const u8,
         pda_index: ?u32,
@@ -64,7 +64,7 @@ pub const Client = struct {
     }
 
     /// `/v1/trader/state/{authority}` — preferred "snapshot" form.
-    pub fn getTraderStateSnapshot(
+    pub fn get_trader_state_snapshot(
         self: Client,
         authority: []const u8,
         trader_pda_index: ?u32,
@@ -89,7 +89,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getTraderPnl(
+    pub fn get_trader_pnl(
         self: Client,
         authority: []const u8,
         request: HistoricalValuesRequest,
@@ -110,7 +110,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getTraderPortfolioValues(
+    pub fn get_trader_portfolio_values(
         self: Client,
         pubkey: []const u8,
         request: HistoricalValuesRequest,
@@ -131,7 +131,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getTraderCapabilities(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_trader_capabilities(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(
             std.json.Value,
             .GET,
@@ -140,7 +140,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getTraderMarketPnl(
+    pub fn get_trader_market_pnl(
         self: Client,
         pubkey: []const u8,
         request: TraderMarketPnLQueryParams,

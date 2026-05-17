@@ -39,7 +39,7 @@ pub const TraderFundingHistoryRequest = struct {
 pub const Client = struct {
     transport: *Transport,
 
-    pub fn getFundingRateHistory(
+    pub fn get_funding_rate_history(
         self: Client,
         symbol: []const u8,
         request: FundingRateHistoryRequest,
@@ -73,7 +73,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getFundingOverview(
+    pub fn get_funding_overview(
         self: Client,
         request: FundingOverviewRequest,
     ) Error!std.json.Parsed(std.json.Value) {
@@ -100,7 +100,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getUserFundingHourly(
+    pub fn get_user_funding_hourly(
         self: Client,
         user_pubkey: []const u8,
         request: FundingHourlyRequest,
@@ -138,7 +138,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getTraderFundingHistory(
+    pub fn get_trader_funding_history(
         self: Client,
         authority: []const u8,
         request: TraderFundingHistoryRequest,

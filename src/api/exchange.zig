@@ -1,8 +1,8 @@
 //! Bindings for `/exchange/*` and `/v1/exchange/*` endpoints.
 //!
 //! Two flavors:
-//!   - `getSnapshot()`         — raw `std.json.Value` (forward-compat).
-//!   - `getSnapshotTyped()`    — typed `ExchangeSnapshot` with only the
+//!   - `get_snapshot()`         — raw `std.json.Value` (forward-compat).
+//!   - `get_snapshot_typed()`    — typed `ExchangeSnapshot` with only the
 //!                               fields the SDK actually uses for trading,
 //!                               plus helpers that produce inputs ready for
 //!                               `phoenix.ixs.*` builders.
@@ -55,7 +55,7 @@ pub const ExchangeSnapshot = struct {
     exchange: Exchange,
     markets: []const Market,
 
-    pub fn findMarket(self: ExchangeSnapshot, symbol: []const u8) ?Market {
+    pub fn find_market(self: ExchangeSnapshot, symbol: []const u8) ?Market {
         for (self.markets) |m| {
             if (std.mem.eql(u8, m.symbol, symbol)) return m;
         }
@@ -66,31 +66,31 @@ pub const ExchangeSnapshot = struct {
 pub const Client = struct {
     transport: *Transport,
 
-    pub fn getExchange(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_exchange(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(std.json.Value, .GET, "/exchange", .{});
     }
 
-    pub fn getSnapshot(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_snapshot(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(std.json.Value, .GET, "/v1/exchange/snapshot", .{});
     }
 
-    pub fn getSnapshotTyped(self: Client) Error!std.json.Parsed(ExchangeSnapshot) {
+    pub fn get_snapshot_typed(self: Client) Error!std.json.Parsed(ExchangeSnapshot) {
         return self.transport.send_json(ExchangeSnapshot, .GET, "/v1/exchange/snapshot", .{});
     }
 
-    pub fn getStatus(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_status(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(std.json.Value, .GET, "/exchange/status", .{});
     }
 
-    pub fn getKeys(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_keys(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(std.json.Value, .GET, "/exchange/keys", .{});
     }
 
-    pub fn getMarkets(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_markets(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(std.json.Value, .GET, "/exchange/markets", .{});
     }
 
-    pub fn getMarket(
+    pub fn get_market(
         self: Client,
         symbol: []const u8,
     ) Error!std.json.Parsed(std.json.Value) {

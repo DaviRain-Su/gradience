@@ -35,11 +35,11 @@ pub const MarketConfig = struct {
 pub const Client = struct {
     transport: *Transport,
 
-    pub fn getMarkets(self: Client) Error!std.json.Parsed(std.json.Value) {
+    pub fn get_markets(self: Client) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(std.json.Value, .GET, "/exchange/markets", .{});
     }
 
-    pub fn getMarket(
+    pub fn get_market(
         self: Client,
         symbol: []const u8,
     ) Error!std.json.Parsed(std.json.Value) {
@@ -51,8 +51,8 @@ pub const Client = struct {
     }
 
     /// Typed view of `/exchange/market/{symbol}` — only the trading-critical
-    /// fields. Use `getMarket` if you need the full payload.
-    pub fn getMarketConfig(
+    /// fields. Use `get_market` if you need the full payload.
+    pub fn get_market_config(
         self: Client,
         symbol: []const u8,
     ) Error!std.json.Parsed(MarketConfig) {
@@ -63,7 +63,7 @@ pub const Client = struct {
         return self.transport.send_json(MarketConfig, .GET, buf.written(), .{});
     }
 
-    pub fn getMarketStatsHistory(
+    pub fn get_market_stats_history(
         self: Client,
         symbol: []const u8,
         params: StatsHistoryParams,
@@ -101,7 +101,7 @@ pub const Client = struct {
         );
     }
 
-    pub fn getNextCommodityMarketTransition(
+    pub fn get_next_commodity_market_transition(
         self: Client,
     ) Error!std.json.Parsed(std.json.Value) {
         return self.transport.send_json(

@@ -24,7 +24,7 @@ pub const QueryParams = struct {
 pub const Client = struct {
     transport: *Transport,
 
-    pub fn getOrderbook(
+    pub fn get_orderbook(
         self: Client,
         symbol: []const u8,
         params: QueryParams,
@@ -54,7 +54,7 @@ pub const Client = struct {
     }
 
     /// Raw form when callers want spline data or extra fields not modeled above.
-    pub fn getOrderbookRaw(
+    pub fn get_orderbook_raw(
         self: Client,
         symbol: []const u8,
         params: QueryParams,

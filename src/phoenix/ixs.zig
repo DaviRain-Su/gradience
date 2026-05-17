@@ -6,8 +6,8 @@
 //!
 //! Accounts that vary by market (orderbook, perp_asset_map, spline
 //! collection, global_trader_index, active_trader_buffer) come from the
-//! Phoenix HTTP API: `client.exchanges().getMarket(symbol)` and
-//! `client.exchanges().getSnapshot()`.
+//! Phoenix HTTP API: `client.exchanges().get_market(symbol)` and
+//! `client.exchanges().get_snapshot()`.
 
 const std = @import("std");
 const sol = @import("../sol.zig");
