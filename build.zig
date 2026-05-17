@@ -166,6 +166,27 @@ pub fn build(b: *std.Build) void {
     });
     const run_tui_tests = b.addRunArtifact(tui_tests);
 
+    // TigerStyle 100-column lint. The lint tool itself lives at
+    // scripts/check_line_length.zig and is executable as `zig build lint`.
+    // It is wired into `zig build test` so any line >100 cols breaks CI.
+    const lint_exe = b.addExecutable(.{
+        .name = "check_line_length",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("scripts/check_line_length.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    const lint_run = b.addRunArtifact(lint_exe);
+    lint_run.addArg("src");
+    lint_run.addArg("scripts");
+    const lint_step = b.step("lint", "Check that no line exceeds 100 columns");
+    lint_step.dependOn(&lint_run.step);
+
+    // Run the lint tool's own tests too.
+    const lint_tests = b.addTest(.{ .root_module = lint_exe.root_module });
+    const run_lint_tests = b.addRunArtifact(lint_tests);
+
     // A top level step for running all tests. dependOn can be called multiple
     // times and since the two run steps do not depend on one another, this will
     // make the two of them run in parallel.
@@ -173,6 +194,8 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_mod_tests.step);
     test_step.dependOn(&run_exe_tests.step);
     test_step.dependOn(&run_tui_tests.step);
+    test_step.dependOn(&run_lint_tests.step);
+    test_step.dependOn(&lint_run.step);
 
     // Just like flags, top level steps are also listed in the `--help` menu.
     //
