@@ -185,7 +185,9 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
     // === Top status bar (1 row) ===
     var status_buf: [256]u8 = undefined;
     const ago = if (snap.last_ok_ms == 0) @as(i64, -1) else @divTrunc(now_ms -| snap.last_ok_ms, 1000);
-    const status_text = std.fmt.bufPrint(&status_buf, " Phoenix · {s} · mid={d:.4} · slot={d:.0} · last={d}s ago ", .{
+    // ASCII-only — vaxis' grapheme splitter needs unicode_core caps to be
+    // negotiated, which may not have happened yet on the first paint.
+    const status_text = std.fmt.bufPrint(&status_buf, " Phoenix | {s} | mid={d:.4} | slot={d:.0} | last={d}s ago ", .{
         snap.symbol,
         snap.mid,
         snap.slot,
@@ -222,8 +224,8 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
         .height = middle_h,
     });
 
-    _ = left.printSegment(.{ .text = " BIDS  (price × size)", .style = Style.dim }, .{});
-    _ = right.printSegment(.{ .text = " ASKS  (price × size)", .style = Style.dim }, .{});
+    _ = left.printSegment(.{ .text = " BIDS  (price x size)", .style = Style.dim }, .{});
+    _ = right.printSegment(.{ .text = " ASKS  (price x size)", .style = Style.dim }, .{});
 
     var row_buf: [128]u8 = undefined;
     const max_rows: usize = if (middle_h > 1) middle_h - 1 else 0;
@@ -232,13 +234,13 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
 
     var i: usize = 0;
     while (i < bids_n) : (i += 1) {
-        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ snap.bids[i][0], snap.bids[i][1] }) catch continue;
+        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} x {d:<12.4}", .{ snap.bids[i][0], snap.bids[i][1] }) catch continue;
         const child = left.child(.{ .y_off = @intCast(i + 1) });
         _ = child.printSegment(.{ .text = txt, .style = Style.bid }, .{});
     }
     i = 0;
     while (i < asks_n) : (i += 1) {
-        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ snap.asks[i][0], snap.asks[i][1] }) catch continue;
+        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} x {d:<12.4}", .{ snap.asks[i][0], snap.asks[i][1] }) catch continue;
         const child = right.child(.{ .y_off = @intCast(i + 1) });
         _ = child.printSegment(.{ .text = txt, .style = Style.ask }, .{});
     }
@@ -311,6 +313,45 @@ test "paint with last_err shows the error row" {
     var snap: Snap = .{ .symbol = "SOL" };
     snap.last_err = "ServerClosed";
     try testPaintAt(80, 24, &snap);
+}
+
+test "paint output is ASCII-only — no UTF-8 graphemes" {
+    // vaxis splits text into graphemes, but the unicode_core capability
+    // is negotiated asynchronously via queryTerminal. Until the response
+    // arrives, vaxis falls back to byte-by-byte splitting, which mangles
+    // UTF-8 (you get the dreaded U+FFFD replacement character on screen).
+    // Keeping every emitted character inside ASCII sidesteps that race.
+    //
+    // This test scans every Cell.char.grapheme written by `paint` and
+    // asserts each one is a single ASCII byte.
+    var snap: Snap = .{ .symbol = "SOL", .slot = 123, .mid = 86.21 };
+    snap.bids_total = 3;
+    snap.asks_total = 3;
+    for (0..3) |i| {
+        snap.bids[i] = .{ 86.20, 100.0 };
+        snap.asks[i] = .{ 86.22, 100.0 };
+    }
+    snap.last_err = "ServerClosed"; // also exercise the error row
+    var screen = try vaxis.Screen.init(std.testing.allocator, .{
+        .rows = 24,
+        .cols = 80,
+        .x_pixel = 0,
+        .y_pixel = 0,
+    });
+    defer screen.deinit(std.testing.allocator);
+    paint(fakeWindow(&screen), &snap, 0);
+
+    for (screen.buf, 0..) |cell, idx| {
+        const g = cell.char.grapheme;
+        if (g.len == 0) continue;
+        if (g.len > 1) {
+            std.debug.print("non-ASCII grapheme at cell {d}: ", .{idx});
+            for (g) |b| std.debug.print("{x:0>2} ", .{b});
+            std.debug.print("\n", .{});
+            return error.NonAsciiGrapheme;
+        }
+        if (g[0] >= 0x80) return error.NonAsciiByte;
+    }
 }
 
 test "paint clips correctly when window is shorter than bids count" {
