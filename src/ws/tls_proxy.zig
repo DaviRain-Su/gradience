@@ -131,11 +131,11 @@ pub const TlsProxy = struct {
         self.allocator.destroy(self);
     }
 
-    pub fn readerInterface(self: *TlsProxy) *Io.Reader {
+    pub fn reader_interface(self: *TlsProxy) *Io.Reader {
         return &self.reader.interface;
     }
 
-    pub fn writerInterface(self: *TlsProxy) *Io.Writer {
+    pub fn writer_interface(self: *TlsProxy) *Io.Writer {
         return &self.writer.interface;
     }
 };

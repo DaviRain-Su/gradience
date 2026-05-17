@@ -473,13 +473,13 @@ fn wsDemo(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8
     try sub_buf.writer.print(
         \\{{"type":"subscribe","subscription":{{"channel":"l2Book","coin":"{s}"}}}}
     , .{symbol});
-    try conn.sendText(sub_buf.written());
+    try conn.send_text(sub_buf.written());
     try stdout.print("subscribe sent: {s}\n", .{sub_buf.written()});
     try stdout.flush();
 
     var i: usize = 0;
     while (i < 3) : (i += 1) {
-        const f = conn.recvFrame() catch |err| {
+        const f = conn.recv_frame() catch |err| {
             try stdout.print("recv error: {s}\n", .{@errorName(err)});
             try stdout.flush();
             return;

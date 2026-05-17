@@ -16,7 +16,7 @@ pub const Opcode = enum(u4) {
     pong = 0xA,
     _,
 
-    pub fn isControl(self: Opcode) bool {
+    pub fn is_control(self: Opcode) bool {
         return @intFromEnum(self) & 0x8 != 0;
     }
 };
@@ -31,7 +31,7 @@ pub const Frame = struct {
 /// Parse a single WebSocket frame from `buf`. Returns the frame and the
 /// number of bytes consumed. If `buf` is incomplete, returns
 /// `error.NeedMoreData`.
-pub fn parseFrame(buf: []const u8, scratch: []u8) !struct { frame: Frame, consumed: usize } {
+pub fn parse_frame(buf: []const u8, scratch: []u8) !struct { frame: Frame, consumed: usize } {
     if (buf.len < 2) return error.NeedMoreData;
     const b0 = buf[0];
     const b1 = buf[1];
@@ -86,7 +86,7 @@ pub fn parseFrame(buf: []const u8, scratch: []u8) !struct { frame: Frame, consum
 
 /// Encode a frame. `mask_key` must be non-null for client→server frames.
 /// Returns the slice of `out` that was written.
-pub fn writeFrame(
+pub fn write_frame(
     out: []u8,
     fin: bool,
     opcode: Opcode,
@@ -137,7 +137,7 @@ pub fn writeFrame(
 /// Build a Sec-WebSocket-Accept hash for a given client `Sec-WebSocket-Key`.
 /// Used by both client (to validate the server's handshake response) and
 /// server implementations.
-pub fn computeAcceptKey(client_key: []const u8, out: []u8) ![]u8 {
+pub fn compute_accept_key(client_key: []const u8, out: []u8) ![]u8 {
     const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     var sha1 = std.crypto.hash.Sha1.init(.{});
     sha1.update(client_key);
@@ -153,10 +153,10 @@ pub fn computeAcceptKey(client_key: []const u8, out: []u8) ![]u8 {
 test "encode + parse round trip (unmasked, short)" {
     var buf: [64]u8 = undefined;
     const payload = "hello";
-    const written = try writeFrame(&buf, true, .text, payload, null);
+    const written = try write_frame(&buf, true, .text, payload, null);
 
     var scratch: [64]u8 = undefined;
-    const r = try parseFrame(written, &scratch);
+    const r = try parse_frame(written, &scratch);
     try std.testing.expect(r.frame.fin);
     try std.testing.expectEqual(Opcode.text, r.frame.opcode);
     try std.testing.expectEqualStrings(payload, r.frame.payload);
@@ -167,16 +167,16 @@ test "encode + parse round trip (masked, 16-bit length)" {
     var payload: [200]u8 = undefined;
     for (&payload, 0..) |*c, i| c.* = @intCast(i & 0xff);
     const key: [4]u8 = .{ 0xde, 0xad, 0xbe, 0xef };
-    const written = try writeFrame(&buf, true, .binary, &payload, key);
+    const written = try write_frame(&buf, true, .binary, &payload, key);
 
     var scratch: [4096]u8 = undefined;
-    const r = try parseFrame(written, &scratch);
+    const r = try parse_frame(written, &scratch);
     try std.testing.expectEqual(Opcode.binary, r.frame.opcode);
     try std.testing.expectEqualSlices(u8, &payload, r.frame.payload);
 }
 
-test "computeAcceptKey matches RFC 6455 example" {
+test "compute_accept_key matches RFC 6455 example" {
     var buf: [32]u8 = undefined;
-    const acc = try computeAcceptKey("dGhlIHNhbXBsZSBub25jZQ==", &buf);
+    const acc = try compute_accept_key("dGhlIHNhbXBsZSBub25jZQ==", &buf);
     try std.testing.expectEqualStrings("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", acc);
 }

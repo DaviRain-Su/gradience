@@ -67,7 +67,7 @@ pub const Injector = struct {
 
     /// 用 buf 字段建立 interface.buffer 的指针。必须在 inject 实例放到
     /// stable 内存位置之后调用（heap 上 ok，stack 上 ok 只要不 move）。
-    pub fn bindBuffer(self: *Injector) void {
+    pub fn bind_buffer(self: *Injector) void {
         self.interface.buffer = &self.buf;
     }
 
@@ -114,7 +114,7 @@ pub const Injector = struct {
         }
         io_w.end = pos;
 
-        if (try self.tryInject(pos)) {
+        if (try self.try_inject(pos)) {
             self.done = true;
             io_w.end = 0; // 已全部写出 inner，清空 buffer
         }
@@ -125,7 +125,7 @@ pub const Injector = struct {
     /// 如果 self.buf[0..have] 含一个完整的 ClientHello TLS record，
     /// 注入 ALPN 后写出到 inner，并清空 buffer，返回 true。
     /// 如果数据还不够（部分 ClientHello），返回 false（等待更多写入）。
-    fn tryInject(self: *Injector, have: usize) Writer.Error!bool {
+    fn try_inject(self: *Injector, have: usize) Writer.Error!bool {
         if (have < 5) return false; // TLS record header 5 字节
         if (self.buf[0] != 0x16) {
             // 不是 handshake record — 不该出现在第一次写入，但保守地原样透传。

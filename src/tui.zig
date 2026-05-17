@@ -149,7 +149,7 @@ pub fn main(init: std.process.Init) !void {
     // The worker uses page_allocator (not the main GPA) on purpose:
     // it lives the entire process lifetime, holds large buffers and a
     // subprocess, and there is no clean way to wake it from a blocking
-    // `recvFrame` to free anything before main returns. Using a
+    // `recv_frame` to free anything before main returns. Using a
     // tracking allocator like DebugAllocator would otherwise report
     // false-positive leaks on shutdown. The OS reclaims everything
     // (heap pages, subprocess, sockets) when the process exits.
@@ -224,11 +224,11 @@ fn runOnce(ctx: *WorkerCtx) !void {
     // Subscribe to l2Book for the requested symbol.
     var sub_buf: [256]u8 = undefined;
     const sub = try std.fmt.bufPrint(&sub_buf, "{{\"type\":\"subscribe\",\"subscription\":{{\"channel\":\"l2Book\",\"coin\":\"{s}\"}}}}", .{ctx.symbol});
-    try conn.sendText(sub);
+    try conn.send_text(sub);
     postStatus(ctx.loop, "connecting...");
 
     while (true) {
-        const f = try conn.recvFrame();
+        const f = try conn.recv_frame();
         if (f.opcode != .text) continue;
         const payload = f.payload;
         try handleFrame(ctx.loop, payload);
