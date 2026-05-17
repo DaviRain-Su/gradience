@@ -199,7 +199,7 @@ pub const Client = struct {
         commitment: Commitment,
     ) !std.json.Parsed(std.json.Value) {
         var key_buf: [64]u8 = undefined;
-        const key_str = try account.toBase58(&key_buf);
+        const key_str = try account.to_base58(&key_buf);
 
         var params_buf: std.Io.Writer.Allocating = .init(self.allocator);
         defer params_buf.deinit();

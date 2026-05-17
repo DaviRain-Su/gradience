@@ -74,7 +74,7 @@ pub fn createProgramAddress(
 }
 
 test "findProgramAddress is deterministic" {
-    const program_id = try Pubkey.fromBase58("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
+    const program_id = try Pubkey.from_base58("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
     const seeds: []const []const u8 = &.{ "trader", "abc" };
     const r1 = try findProgramAddress(seeds, program_id);
     const r2 = try findProgramAddress(seeds, program_id);

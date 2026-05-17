@@ -6,14 +6,14 @@ const std = @import("std");
 const sol = @import("../sol.zig");
 const Pubkey = sol.Pubkey;
 
-pub const PHOENIX_PROGRAM_ID = Pubkey.comptimeFromBase58("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
-pub const PHOENIX_LOG_AUTHORITY = Pubkey.comptimeFromBase58("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS");
-pub const PHOENIX_GLOBAL_CONFIGURATION = Pubkey.comptimeFromBase58("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
-pub const EMBER_PROGRAM_ID = Pubkey.comptimeFromBase58("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy");
-pub const USDC_MINT = Pubkey.comptimeFromBase58("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
-pub const SPL_TOKEN_PROGRAM_ID = Pubkey.comptimeFromBase58("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-pub const ASSOCIATED_TOKEN_PROGRAM_ID = Pubkey.comptimeFromBase58("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
-pub const SYSTEM_PROGRAM_ID = Pubkey.comptimeFromBase58("11111111111111111111111111111111");
+pub const PHOENIX_PROGRAM_ID = Pubkey.comptime_from_base58("EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih");
+pub const PHOENIX_LOG_AUTHORITY = Pubkey.comptime_from_base58("GdxfTLSsdSY37G6fZoYtdGDSfgFnbT2EmRpuePZxWShS");
+pub const PHOENIX_GLOBAL_CONFIGURATION = Pubkey.comptime_from_base58("2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ");
+pub const EMBER_PROGRAM_ID = Pubkey.comptime_from_base58("EMBERpYNE6ehWmXymZZS2skiFmCa9V5dp14e1iduM5qy");
+pub const USDC_MINT = Pubkey.comptime_from_base58("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+pub const SPL_TOKEN_PROGRAM_ID = Pubkey.comptime_from_base58("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+pub const ASSOCIATED_TOKEN_PROGRAM_ID = Pubkey.comptime_from_base58("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+pub const SYSTEM_PROGRAM_ID = Pubkey.comptime_from_base58("11111111111111111111111111111111");
 
 /// Compute SHA-256("global:" ++ name)[0..8] — Anchor-style discriminator.
 pub fn discriminator(comptime name: []const u8) [8]u8 {
@@ -125,7 +125,7 @@ test "PlaceLimitOrder discriminator matches" {
 }
 
 test "PDAs are deterministic" {
-    const market = try Pubkey.fromBase58("71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2");
+    const market = try Pubkey.from_base58("71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2");
     const r1 = try splineCollectionAddress(market);
     const r2 = try splineCollectionAddress(market);
     try std.testing.expect(r1.address.eql(r2.address));

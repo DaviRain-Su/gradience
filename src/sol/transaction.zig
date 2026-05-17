@@ -318,8 +318,8 @@ fn writeShortVec(out: *std.ArrayList(u8), allocator: std.mem.Allocator, value: u
 }
 
 test "compileMessage payer is first writable signer" {
-    const payer = try Pubkey.fromBase58("11111111111111111111111111111112");
-    const other = try Pubkey.fromBase58("11111111111111111111111111111113");
+    const payer = try Pubkey.from_base58("11111111111111111111111111111112");
+    const other = try Pubkey.from_base58("11111111111111111111111111111113");
     const program: Pubkey = .zero;
 
     var msg = try compileMessage(
@@ -343,7 +343,7 @@ test "compileMessage payer is first writable signer" {
 
 test "signTransaction produces 64-byte signature" {
     const seed: [32]u8 = @splat(11);
-    const kp = try Keypair.fromSeed(seed);
+    const kp = try Keypair.from_seed(seed);
     const payer = kp.pubkey();
     const program: Pubkey = .zero;
 

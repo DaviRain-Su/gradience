@@ -35,17 +35,17 @@ pub fn marketActionAccountsFor(
 ) Error!ixs.MarketActionAccounts {
     const market = snapshot.findMarket(symbol) orelse return error.UnknownSymbol;
 
-    const orderbook = Pubkey.fromBase58(market.marketPubkey) catch return error.InvalidPubkey;
-    const spline = Pubkey.fromBase58(market.splinePubkey) catch return error.InvalidPubkey;
-    const perp_asset_map = Pubkey.fromBase58(snapshot.exchange.perpAssetMap) catch return error.InvalidPubkey;
+    const orderbook = Pubkey.from_base58(market.marketPubkey) catch return error.InvalidPubkey;
+    const spline = Pubkey.from_base58(market.splinePubkey) catch return error.InvalidPubkey;
+    const perp_asset_map = Pubkey.from_base58(snapshot.exchange.perpAssetMap) catch return error.InvalidPubkey;
 
     const gti = try arena.alloc(Pubkey, snapshot.exchange.globalTraderIndex.len);
     for (snapshot.exchange.globalTraderIndex, 0..) |s, i| {
-        gti[i] = Pubkey.fromBase58(s) catch return error.InvalidPubkey;
+        gti[i] = Pubkey.from_base58(s) catch return error.InvalidPubkey;
     }
     const atb = try arena.alloc(Pubkey, snapshot.exchange.activeTraderBuffer.len);
     for (snapshot.exchange.activeTraderBuffer, 0..) |s, i| {
-        atb[i] = Pubkey.fromBase58(s) catch return error.InvalidPubkey;
+        atb[i] = Pubkey.from_base58(s) catch return error.InvalidPubkey;
     }
 
     return .{

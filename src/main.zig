@@ -177,7 +177,7 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     // 用 currentAuthorities.rootAuthority 当占位 payer/trader —— 它是普通
     // wallet 不是 PDA、必定有余额、Solana 不会因为 PDA-as-payer 拒绝。
     // 真签名由 dummy 全零代替（sigVerify:false 时合法）。
-    const placeholder = try sol.Pubkey.fromBase58(snap.value.exchange.currentAuthorities.rootAuthority);
+    const placeholder = try sol.Pubkey.from_base58(snap.value.exchange.currentAuthorities.rootAuthority);
 
     const market_accs = try phoenix.snapshot.marketActionAccountsFor(
         arena.allocator(),
@@ -200,7 +200,7 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     defer rpc.deinit();
     var bh = try rpc.getLatestBlockhash(.confirmed);
     defer bh.deinit();
-    const blockhash = try sol.Hash.fromBase58(bh.value.blockhash);
+    const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
     var msg = try sol.compileMessage(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
@@ -237,13 +237,13 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     defer client.deinit();
     var snap = try client.exchanges().getSnapshotTyped();
     defer snap.deinit();
-    const payer = try sol.Pubkey.fromBase58(snap.value.exchange.currentAuthorities.rootAuthority);
+    const payer = try sol.Pubkey.from_base58(snap.value.exchange.currentAuthorities.rootAuthority);
 
     var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.DEFAULT_RPC_URL);
     defer rpc.deinit();
     var bh = try rpc.getLatestBlockhash(.confirmed);
     defer bh.deinit();
-    const blockhash = try sol.Hash.fromBase58(bh.value.blockhash);
+    const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
     const ix = try phoenix.ixs.registerTrader(gpa, .{
         .payer = payer,
@@ -365,7 +365,7 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
     defer rpc.deinit();
     var bh = try rpc.getLatestBlockhash(.confirmed);
     defer bh.deinit();
-    const blockhash = try sol.Hash.fromBase58(bh.value.blockhash);
+    const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
     var msg = try sol.compileMessage(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
@@ -400,7 +400,7 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
     defer rpc.deinit();
     var bh = try rpc.getLatestBlockhash(.confirmed);
     defer bh.deinit();
-    const blockhash = try sol.Hash.fromBase58(bh.value.blockhash);
+    const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
     // Trader PDA would normally come from server-side derivation; here we
     // just use the payer as a stand-in to demonstrate the byte layout.
@@ -433,7 +433,7 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
         \\transaction (base64): {s}
         \\
     , .{
-        try payer.toBase58(&pk_buf),
+        try payer.to_base58(&pk_buf),
         bh.value.blockhash,
         ix.data.len,
         tx.message_bytes.len + tx.signatures.len * 64 + 4,

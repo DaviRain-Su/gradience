@@ -14,10 +14,10 @@ pub const AccountMeta = struct {
     pub fn writable(pk: Pubkey) AccountMeta {
         return .{ .pubkey = pk, .is_signer = false, .is_writable = true };
     }
-    pub fn readonlySigner(pk: Pubkey) AccountMeta {
+    pub fn readonly_signer(pk: Pubkey) AccountMeta {
         return .{ .pubkey = pk, .is_signer = true, .is_writable = false };
     }
-    pub fn writableSigner(pk: Pubkey) AccountMeta {
+    pub fn writable_signer(pk: Pubkey) AccountMeta {
         return .{ .pubkey = pk, .is_signer = true, .is_writable = true };
     }
 };
@@ -30,7 +30,12 @@ pub const Instruction = struct {
 
 test "AccountMeta helpers" {
     const pk: Pubkey = .zero;
-    try std.testing.expect(AccountMeta.writableSigner(pk).is_signer);
-    try std.testing.expect(AccountMeta.writableSigner(pk).is_writable);
+    try std.testing.expect(AccountMeta.writable_signer(pk).is_signer);
+    try std.testing.expect(AccountMeta.writable_signer(pk).is_writable);
     try std.testing.expect(!AccountMeta.readonly(pk).is_signer);
+    try std.testing.expect(!AccountMeta.readonly(pk).is_writable);
+    try std.testing.expect(AccountMeta.writable(pk).is_writable);
+    try std.testing.expect(!AccountMeta.writable(pk).is_signer);
+    try std.testing.expect(AccountMeta.readonly_signer(pk).is_signer);
+    try std.testing.expect(!AccountMeta.readonly_signer(pk).is_writable);
 }

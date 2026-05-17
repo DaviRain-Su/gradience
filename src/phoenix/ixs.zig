@@ -58,7 +58,7 @@ pub fn registerTrader(
     try accounts.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try accounts.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try accounts.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try accounts.append(allocator, AccountMeta.writableSigner(p.payer));
+    try accounts.append(allocator, AccountMeta.writable_signer(p.payer));
     try accounts.append(allocator, AccountMeta.readonly(p.trader));
     try accounts.append(allocator, AccountMeta.writable(p.trader_account));
     try accounts.append(allocator, AccountMeta.readonly(C.SYSTEM_PROGRAM_ID));
@@ -96,7 +96,7 @@ fn appendMarketActionAccounts(
     try accounts.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try accounts.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try accounts.append(allocator, AccountMeta.writable(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try accounts.append(allocator, AccountMeta.readonlySigner(a.trader));
+    try accounts.append(allocator, AccountMeta.readonly_signer(a.trader));
     try accounts.append(allocator, AccountMeta.writable(a.trader_account));
     try accounts.append(allocator, AccountMeta.writable(a.perp_asset_map));
     for (a.global_trader_index) |pk| try accounts.append(allocator, AccountMeta.writable(pk));
@@ -229,7 +229,7 @@ pub fn depositFunds(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.writable(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader));
     try acc.append(allocator, AccountMeta.writable(p.trader_token_account));
     try acc.append(allocator, AccountMeta.writable(p.trader_account));
     try acc.append(allocator, AccountMeta.writable(p.global_vault));
@@ -264,7 +264,7 @@ pub fn withdrawFunds(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.writable(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader));
     try acc.append(allocator, AccountMeta.writable(p.trader_token_account));
     try acc.append(allocator, AccountMeta.writable(p.trader_account));
     try acc.append(allocator, AccountMeta.writable(p.global_vault));
@@ -374,9 +374,9 @@ pub fn cancelStopLoss(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.writableSigner(p.funder));
+    try acc.append(allocator, AccountMeta.writable_signer(p.funder));
     try acc.append(allocator, AccountMeta.readonly(p.trader_account));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.position_authority));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.position_authority));
     try acc.append(allocator, AccountMeta.writable(stop_loss_pda));
     try acc.append(allocator, AccountMeta.readonly(C.SYSTEM_PROGRAM_ID));
 
@@ -416,7 +416,7 @@ pub fn transferCollateral(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader));
     try acc.append(allocator, AccountMeta.writable(p.src_trader_account));
     try acc.append(allocator, AccountMeta.writable(p.dst_trader_account));
     try acc.append(allocator, AccountMeta.readonly(p.perp_asset_map));
@@ -452,7 +452,7 @@ pub fn transferCollateralChildToParent(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader));
     try acc.append(allocator, AccountMeta.writable(p.child_trader_account));
     try acc.append(allocator, AccountMeta.writable(p.parent_trader_account));
     try acc.append(allocator, AccountMeta.readonly(p.perp_asset_map));
@@ -490,7 +490,7 @@ pub fn syncParentToChild(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader_wallet));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader_wallet));
     try acc.append(allocator, AccountMeta.readonly(p.parent_trader_account));
     try acc.append(allocator, AccountMeta.writable(p.child_trader_account));
     for (p.global_trader_index) |pk| try acc.append(allocator, AccountMeta.writable(pk));
@@ -530,7 +530,7 @@ pub fn emberDeposit(
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader));
     try acc.append(allocator, AccountMeta.readonly(ember_state));
     try acc.append(allocator, AccountMeta.readonly(p.usdc_mint));
     try acc.append(allocator, AccountMeta.writable(p.canonical_mint));
@@ -568,7 +568,7 @@ pub fn emberWithdraw(
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader));
     try acc.append(allocator, AccountMeta.readonly(ember_state));
     try acc.append(allocator, AccountMeta.readonly(p.usdc_mint));
     try acc.append(allocator, AccountMeta.writable(p.canonical_mint));
@@ -613,7 +613,7 @@ pub fn createConditionalOrdersAccount(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.writableSigner(p.payer));
+    try acc.append(allocator, AccountMeta.writable_signer(p.payer));
     try acc.append(allocator, AccountMeta.readonly(p.trader_wallet));
     try acc.append(allocator, AccountMeta.readonly(p.trader_account));
     try acc.append(allocator, AccountMeta.writable(p.trader_conditional_orders));
@@ -682,14 +682,14 @@ pub fn placePositionConditionalOrder(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.writableSigner(p.payer));
+    try acc.append(allocator, AccountMeta.writable_signer(p.payer));
     try acc.append(allocator, AccountMeta.writable(p.trader_account));
     try acc.append(allocator, AccountMeta.writable(p.perp_asset_map));
     for (p.global_trader_index) |pk| try acc.append(allocator, AccountMeta.writable(pk));
     for (p.active_trader_buffer) |pk| try acc.append(allocator, AccountMeta.writable(pk));
     try acc.append(allocator, AccountMeta.writable(p.orderbook));
     try acc.append(allocator, AccountMeta.writable(p.spline_collection));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader_wallet));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader_wallet));
     try acc.append(allocator, AccountMeta.writable(p.trader_conditional_orders));
     try acc.append(allocator, AccountMeta.readonly(C.SYSTEM_PROGRAM_ID));
 
@@ -745,10 +745,10 @@ pub fn placeAttachedConditionalOrder(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
     try acc.append(allocator, AccountMeta.writable(p.trader_account));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader_wallet));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader_wallet));
     try acc.append(allocator, AccountMeta.writable(p.orderbook));
     try acc.append(allocator, AccountMeta.writable(p.trader_conditional_orders));
-    try acc.append(allocator, AccountMeta.writableSigner(p.payer));
+    try acc.append(allocator, AccountMeta.writable_signer(p.payer));
     for (p.global_trader_index) |pk| try acc.append(allocator, AccountMeta.writable(pk));
     for (p.active_trader_buffer) |pk| try acc.append(allocator, AccountMeta.writable(pk));
     try acc.append(allocator, AccountMeta.readonly(C.SYSTEM_PROGRAM_ID));
@@ -808,14 +808,14 @@ pub fn placeLimitOrderWithConditionals(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_PROGRAM_ID));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.writable(C.PHOENIX_GLOBAL_CONFIGURATION));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader_wallet));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader_wallet));
     try acc.append(allocator, AccountMeta.writable(p.trader_account));
     try acc.append(allocator, AccountMeta.writable(p.perp_asset_map));
     for (p.global_trader_index) |pk| try acc.append(allocator, AccountMeta.writable(pk));
     for (p.active_trader_buffer) |pk| try acc.append(allocator, AccountMeta.writable(pk));
     try acc.append(allocator, AccountMeta.writable(p.orderbook));
     try acc.append(allocator, AccountMeta.writable(p.spline_collection));
-    try acc.append(allocator, AccountMeta.writableSigner(p.payer));
+    try acc.append(allocator, AccountMeta.writable_signer(p.payer));
     try acc.append(allocator, AccountMeta.writable(p.trader_conditional_orders));
     try acc.append(allocator, AccountMeta.readonly(C.SYSTEM_PROGRAM_ID));
 
@@ -867,7 +867,7 @@ pub fn cancelConditionalOrder(
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_LOG_AUTHORITY));
     try acc.append(allocator, AccountMeta.readonly(C.PHOENIX_GLOBAL_CONFIGURATION));
     try acc.append(allocator, AccountMeta.writable(p.trader_account));
-    try acc.append(allocator, AccountMeta.readonlySigner(p.trader_wallet));
+    try acc.append(allocator, AccountMeta.readonly_signer(p.trader_wallet));
     try acc.append(allocator, AccountMeta.writable(p.orderbook));
     try acc.append(allocator, AccountMeta.writable(p.trader_conditional_orders));
 
@@ -911,7 +911,7 @@ pub fn freeInstruction(allocator: std.mem.Allocator, ix: Instruction) void {
 }
 
 test "registerTrader data layout" {
-    const payer = try Pubkey.fromBase58("11111111111111111111111111111112");
+    const payer = try Pubkey.from_base58("11111111111111111111111111111112");
     const trader = payer;
     const trader_account = payer;
 
