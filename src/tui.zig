@@ -145,8 +145,16 @@ pub fn main(init: std.process.Init) !void {
     // Start the WebSocket worker. It will post `book` / `ws_err` /
     // `ws_status` events into the loop's queue. The thread is detached
     // and torn down by process exit when main returns.
+    //
+    // The worker uses page_allocator (not the main GPA) on purpose:
+    // it lives the entire process lifetime, holds large buffers and a
+    // subprocess, and there is no clean way to wake it from a blocking
+    // `recvFrame` to free anything before main returns. Using a
+    // tracking allocator like DebugAllocator would otherwise report
+    // false-positive leaks on shutdown. The OS reclaims everything
+    // (heap pages, subprocess, sockets) when the process exits.
     var ctx: WorkerCtx = .{
-        .allocator = alloc,
+        .allocator = std.heap.page_allocator,
         .io = io,
         .loop = &loop,
         .symbol = symbol,
