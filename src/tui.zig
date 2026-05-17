@@ -1,15 +1,18 @@
 //! Live Phoenix orderbook TUI built on libvaxis.
 //!
-//! Two-column layout:
-//!   - status bar at the top (symbol, mid price, slot, last fetch)
-//!   - left  pane: bids (green), highest price first
-//!   - right pane: asks (red),  lowest price first
-//!   - hint bar at the bottom (1/2/3 to switch markets, q to quit)
+//! Layout:
+//!   - status bar at the top (symbol, mid price, slot, last update)
+//!   - left  pane: bids in green, highest price first
+//!   - right pane: asks in red,  lowest price first
+//!   - hint bar at the bottom
 //!
-//! Data flow: HTTP polling once per second via the existing
-//! `PhoenixHttpClient`. The orderbook payload (`OrderbookView`) is
-//! already strongly typed, so rendering is just iterating two `[2]f64`
-//! arrays.
+//! Data flow: real-time WebSocket subscription via openssl proxy.
+//!   - Worker thread connects to wss://perp-api.phoenix.trade/v1/ws,
+//!     subscribes to l2Book, parses each text frame, and `postEvent`s
+//!     a `BookUpdate` to the main thread.
+//!   - Main thread is fully event-driven: `nextEvent` blocks until a
+//!     keyboard event, a resize, or a new book update arrives. There
+//!     is no polling, no sleep — render fires on every actual change.
 //!
 //! Run with: `zig build tui -- SOL` (or BTC / ETH).
 
@@ -20,17 +23,40 @@ const rise = @import("gradience_bot");
 
 pub const panic = vaxis.panic_handler;
 
+const ROWS_TO_SHOW: usize = 18;
+
+const BookUpdate = struct {
+    slot: f64,
+    bid_count: u8,
+    ask_count: u8,
+    bids: [ROWS_TO_SHOW][2]f64,
+    asks: [ROWS_TO_SHOW][2]f64,
+};
+
+const WsErr = struct {
+    buf: [96]u8,
+    len: u8,
+    pub fn slice(self: *const WsErr) []const u8 {
+        return self.buf[0..self.len];
+    }
+    pub fn fromBytes(b: []const u8) WsErr {
+        var out: WsErr = .{ .buf = undefined, .len = @intCast(@min(b.len, 96)) };
+        @memcpy(out.buf[0..out.len], b[0..out.len]);
+        return out;
+    }
+};
+
 const Event = union(enum) {
     key_press: vaxis.Key,
     winsize: vaxis.Winsize,
+    book: BookUpdate,
+    ws_err: WsErr,
+    ws_status: WsErr, // non-error status messages (e.g. "subscribed")
 };
 
-const ROWS_TO_SHOW: usize = 18;
-
 const Style = struct {
-    pub const bid: vaxis.Style = .{ .fg = .{ .rgb = .{ 0x6c, 0xd1, 0x7c } } }; // green
-    pub const ask: vaxis.Style = .{ .fg = .{ .rgb = .{ 0xff, 0x6b, 0x6b } } }; // red
-    pub const mid: vaxis.Style = .{ .fg = .{ .rgb = .{ 0xff, 0xd7, 0x00 } }, .bold = true };
+    pub const bid: vaxis.Style = .{ .fg = .{ .rgb = .{ 0x6c, 0xd1, 0x7c } } };
+    pub const ask: vaxis.Style = .{ .fg = .{ .rgb = .{ 0xff, 0x6b, 0x6b } } };
     pub const dim: vaxis.Style = .{ .fg = .{ .rgb = .{ 0x80, 0x80, 0x80 } } };
     pub const status: vaxis.Style = .{
         .fg = .{ .rgb = .{ 0xff, 0xff, 0xff } },
@@ -48,7 +74,27 @@ const Snap = struct {
     asks: [ROWS_TO_SHOW][2]f64 = @splat(.{ 0, 0 }),
     asks_total: usize = 0,
     last_ok_ms: i64 = 0,
-    last_err: ?[]const u8 = null,
+    last_err_buf: [128]u8 = undefined,
+    last_err_len: usize = 0,
+    status_buf: [128]u8 = undefined,
+    status_len: usize = 0,
+    updates: u64 = 0,
+
+    pub fn err(self: *const Snap) ?[]const u8 {
+        return if (self.last_err_len == 0) null else self.last_err_buf[0..self.last_err_len];
+    }
+    pub fn statusMsg(self: *const Snap) ?[]const u8 {
+        return if (self.status_len == 0) null else self.status_buf[0..self.status_len];
+    }
+};
+
+const LoopT = vaxis.Loop(Event);
+
+const WorkerCtx = struct {
+    allocator: std.mem.Allocator,
+    io: Io,
+    loop: *LoopT,
+    symbol: []const u8,
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -57,7 +103,7 @@ pub fn main(init: std.process.Init) !void {
 
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     var symbol_buf: [16]u8 = undefined;
-    var symbol: []const u8 = blk: {
+    const symbol: []const u8 = blk: {
         if (args.len > 1) {
             const len = @min(args[1].len, symbol_buf.len);
             @memcpy(symbol_buf[0..len], args[1][0..len]);
@@ -68,9 +114,6 @@ pub fn main(init: std.process.Init) !void {
         break :blk symbol_buf[0..s.len];
     };
 
-    var client: rise.PhoenixHttpClient = try .init(alloc, io, .{});
-    defer client.deinit();
-
     var snap: Snap = .{ .symbol = symbol };
 
     var buffer: [1024]u8 = undefined;
@@ -80,15 +123,14 @@ pub fn main(init: std.process.Init) !void {
     var vx = try vaxis.init(io, alloc, init.environ_map, .{});
     defer vx.deinit(alloc, tty.writer());
 
-    var loop: vaxis.Loop(Event) = .init(io, &tty, &vx);
+    var loop: LoopT = .init(io, &tty, &vx);
     try loop.start();
     defer loop.stop();
 
     try vx.enterAltScreen(tty.writer());
     try vx.queryTerminal(tty.writer(), .fromSeconds(1));
 
-    // Block until the first winsize event — without it, win.width and
-    // win.height are 0 and any layout arithmetic underflows.
+    // Block until the first winsize so layout has real dimensions.
     while (true) {
         switch (try loop.nextEvent()) {
             .key_press => |key| if (key.matches('c', .{ .ctrl = true })) return,
@@ -96,77 +138,165 @@ pub fn main(init: std.process.Init) !void {
                 try vx.resize(alloc, tty.writer(), ws);
                 break;
             },
+            else => {},
         }
     }
 
-    // Initial fetch + render.
-    try refresh(&client, &snap, io);
+    // Start the WebSocket worker. It will post `book` / `ws_err` /
+    // `ws_status` events into the loop's queue. The thread is detached
+    // and torn down by process exit when main returns.
+    var ctx: WorkerCtx = .{
+        .allocator = alloc,
+        .io = io,
+        .loop = &loop,
+        .symbol = symbol,
+    };
+    var worker_thread = try std.Thread.spawn(.{}, workerMain, .{&ctx});
+    worker_thread.detach();
+
     try render(&vx, &tty, &snap, io);
 
-    var next_refresh_ms: i64 = nowMs(io) + 1000;
-    var last_err_buf: [256]u8 = undefined;
-
     while (true) {
-        // Drain pending events (non-blocking).
-        while (try loop.tryEvent()) |event| {
-            switch (event) {
-                .key_press => |key| {
-                    if (key.matches('c', .{ .ctrl = true })) return;
-                    if (key.matches('q', .{})) return;
-                    if (key.matches('1', .{})) symbol = setSymbol(&symbol_buf, "SOL");
-                    if (key.matches('2', .{})) symbol = setSymbol(&symbol_buf, "BTC");
-                    if (key.matches('3', .{})) symbol = setSymbol(&symbol_buf, "ETH");
-                    if (key.matches('r', .{})) next_refresh_ms = 0; // force refresh
-
-                    if (!std.mem.eql(u8, snap.symbol, symbol)) {
-                        snap = .{ .symbol = symbol };
-                        next_refresh_ms = 0;
-                    }
-                },
-                .winsize => |ws| try vx.resize(alloc, tty.writer(), ws),
-            }
+        const ev = try loop.nextEvent();
+        switch (ev) {
+            .key_press => |key| {
+                if (key.matches('c', .{ .ctrl = true })) return;
+                if (key.matches('q', .{})) return;
+            },
+            .winsize => |ws| try vx.resize(alloc, tty.writer(), ws),
+            .book => |b| {
+                snap.slot = b.slot;
+                snap.bids_total = b.bid_count;
+                snap.asks_total = b.ask_count;
+                @memcpy(snap.bids[0..b.bid_count], b.bids[0..b.bid_count]);
+                @memcpy(snap.asks[0..b.ask_count], b.asks[0..b.ask_count]);
+                if (b.bid_count > 0 and b.ask_count > 0) {
+                    snap.mid = (b.bids[0][0] + b.asks[0][0]) / 2.0;
+                }
+                snap.last_ok_ms = nowMs(io);
+                snap.last_err_len = 0;
+                snap.updates +%= 1;
+            },
+            .ws_err => |e| {
+                const s = e.slice();
+                snap.last_err_len = @min(s.len, snap.last_err_buf.len);
+                @memcpy(snap.last_err_buf[0..snap.last_err_len], s[0..snap.last_err_len]);
+            },
+            .ws_status => |e| {
+                const s = e.slice();
+                snap.status_len = @min(s.len, snap.status_buf.len);
+                @memcpy(snap.status_buf[0..snap.status_len], s[0..snap.status_len]);
+            },
         }
-
-        const now = nowMs(io);
-        if (now >= next_refresh_ms) {
-            refresh(&client, &snap, io) catch |err| {
-                const msg = std.fmt.bufPrint(&last_err_buf, "{s}", .{@errorName(err)}) catch "?";
-                snap.last_err = msg;
-            };
-            next_refresh_ms = now + 1000;
-        }
-
         try render(&vx, &tty, &snap, io);
-        try io.sleep(.fromMilliseconds(50), .real);
     }
 }
 
-fn setSymbol(buf: *[16]u8, s: []const u8) []const u8 {
-    @memcpy(buf[0..s.len], s);
-    return buf[0..s.len];
+// ---------------------------------------------------------------------------
+// Worker thread: WebSocket -> Event queue
+// ---------------------------------------------------------------------------
+
+fn workerMain(ctx: *WorkerCtx) void {
+    while (true) {
+        runOnce(ctx) catch |err| {
+            postErr(ctx.loop, "ws reconnect: ", @errorName(err));
+        };
+        // Backoff before reconnecting on error / disconnect.
+        ctx.io.sleep(.fromSeconds(2), .real) catch return;
+    }
 }
+
+fn runOnce(ctx: *WorkerCtx) !void {
+    const conn = try rise.ws.connect(ctx.allocator, ctx.io, "wss://perp-api.phoenix.trade/v1/ws", .{
+        .ca_mode = .system_roots,
+        .tls_backend = .openssl_proxy,
+    });
+    defer conn.close();
+
+    // Subscribe to l2Book for the requested symbol.
+    var sub_buf: [256]u8 = undefined;
+    const sub = try std.fmt.bufPrint(&sub_buf, "{{\"type\":\"subscribe\",\"subscription\":{{\"channel\":\"l2Book\",\"coin\":\"{s}\"}}}}", .{ctx.symbol});
+    try conn.sendText(sub);
+    postStatus(ctx.loop, "connecting...");
+
+    while (true) {
+        const f = try conn.recvFrame();
+        if (f.opcode != .text) continue;
+        const payload = f.payload;
+        try handleFrame(ctx.loop, payload);
+    }
+}
+
+fn handleFrame(loop: *LoopT, payload: []const u8) !void {
+    // Phoenix sends three top-level kinds we care about:
+    //   {"channel":"subscriptionStatus","status":"subscribed",...}
+    //   {"channel":"l2Book","coin":"SOL","slot":N,"bids":[[p,s],...],"asks":[...]}
+    //   {"channel":"error","error":"...","code":...}
+    //
+    // We could parse fully with std.json, but the payload can be 4-5 KiB
+    // and that allocates. Instead we do a tiny structural sniff to
+    // dispatch, then parse only the bits we need.
+    if (std.mem.indexOf(u8, payload, "\"channel\":\"l2Book\"") != null) {
+        const update = parseL2Book(payload) catch |err| {
+            postErr(loop, "parse l2Book: ", @errorName(err));
+            return;
+        };
+        _ = try loop.tryPostEvent(.{ .book = update });
+        return;
+    }
+    if (std.mem.indexOf(u8, payload, "\"channel\":\"subscriptionStatus\"") != null) {
+        postStatus(loop, "subscribed");
+        return;
+    }
+    if (std.mem.indexOf(u8, payload, "\"channel\":\"error\"") != null) {
+        postErr(loop, "server: ", payload);
+        return;
+    }
+}
+
+fn parseL2Book(payload: []const u8) !BookUpdate {
+    // Minimal struct that matches the bits we need; std.json will
+    // ignore everything else when ignore_unknown_fields is set.
+    const Msg = struct {
+        slot: f64,
+        bids: []const [2]f64,
+        asks: []const [2]f64,
+    };
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const parsed = try std.json.parseFromSliceLeaky(Msg, arena.allocator(), payload, .{
+        .ignore_unknown_fields = true,
+        .allocate = .alloc_always,
+    });
+
+    var out: BookUpdate = .{
+        .slot = parsed.slot,
+        .bid_count = @intCast(@min(parsed.bids.len, ROWS_TO_SHOW)),
+        .ask_count = @intCast(@min(parsed.asks.len, ROWS_TO_SHOW)),
+        .bids = @splat(.{ 0, 0 }),
+        .asks = @splat(.{ 0, 0 }),
+    };
+    for (parsed.bids[0..out.bid_count], 0..) |row, i| out.bids[i] = row;
+    for (parsed.asks[0..out.ask_count], 0..) |row, i| out.asks[i] = row;
+    return out;
+}
+
+fn postErr(loop: *LoopT, prefix: []const u8, msg: []const u8) void {
+    var combined: [96]u8 = undefined;
+    const n = std.fmt.bufPrint(&combined, "{s}{s}", .{ prefix, msg }) catch combined[0..0];
+    _ = loop.tryPostEvent(.{ .ws_err = WsErr.fromBytes(n) }) catch {};
+}
+fn postStatus(loop: *LoopT, msg: []const u8) void {
+    _ = loop.tryPostEvent(.{ .ws_status = WsErr.fromBytes(msg) }) catch {};
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
 
 fn nowMs(io: Io) i64 {
     const ts = Io.Clock.now(.real, io);
     return @intCast(@divTrunc(ts.nanoseconds, std.time.ns_per_ms));
-}
-
-fn refresh(client: *rise.PhoenixHttpClient, snap: *Snap, io: Io) !void {
-    var parsed = client.orderbooks().getOrderbook(snap.symbol, .{}) catch |err| {
-        snap.last_err = @errorName(err);
-        return err;
-    };
-    defer parsed.deinit();
-    const ob = parsed.value;
-
-    snap.slot = ob.slot;
-    snap.mid = ob.mid orelse 0;
-    snap.bids_total = @min(ob.bids.len, ROWS_TO_SHOW);
-    @memcpy(snap.bids[0..snap.bids_total], ob.bids[0..snap.bids_total]);
-    snap.asks_total = @min(ob.asks.len, ROWS_TO_SHOW);
-    @memcpy(snap.asks[0..snap.asks_total], ob.asks[0..snap.asks_total]);
-    snap.last_ok_ms = nowMs(io);
-    snap.last_err = null;
 }
 
 fn render(vx: *vaxis.Vaxis, tty: *vaxis.Tty, snap: *const Snap, io: Io) !void {
@@ -176,42 +306,38 @@ fn render(vx: *vaxis.Vaxis, tty: *vaxis.Tty, snap: *const Snap, io: Io) !void {
     try vx.render(tty.writer());
 }
 
-/// All layout arithmetic uses saturating subtraction (`-|`) so this is
-/// safe to call on any window size including 0×0. Pure function over a
-/// vaxis.Window — easy to test headless.
 fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
     if (win.width == 0 or win.height == 0) return;
 
-    // === Top status bar (1 row) ===
     var status_buf: [256]u8 = undefined;
-    const ago = if (snap.last_ok_ms == 0) @as(i64, -1) else @divTrunc(now_ms -| snap.last_ok_ms, 1000);
-    // ASCII-only — vaxis' grapheme splitter needs unicode_core caps to be
-    // negotiated, which may not have happened yet on the first paint.
-    const status_text = std.fmt.bufPrint(&status_buf, " Phoenix | {s} | mid={d:.4} | slot={d:.0} | last={d}s ago ", .{
-        snap.symbol,
-        snap.mid,
-        snap.slot,
-        ago,
-    }) catch " status ";
+    const ago_ms: i64 = if (snap.last_ok_ms == 0) -1 else (now_ms -| snap.last_ok_ms);
+    const status_text = std.fmt.bufPrint(
+        &status_buf,
+        " Phoenix WS | {s} | mid={d:.4} | slot={d:.0} | upd#{d} | t={d}ms ",
+        .{ snap.symbol, snap.mid, snap.slot, snap.updates, ago_ms },
+    ) catch " status ";
     fillRow(win, 0, status_text, Style.status);
 
     var top: u16 = if (win.height >= 2) 2 else 1;
-    if (snap.last_err) |err| {
+    if (snap.err()) |e| {
         if (win.height >= 3) {
-            var err_buf: [128]u8 = undefined;
-            const txt = std.fmt.bufPrint(&err_buf, " err: {s} ", .{err}) catch " err ";
+            var err_buf: [160]u8 = undefined;
+            const txt = std.fmt.bufPrint(&err_buf, " err: {s} ", .{e}) catch " err ";
             fillRow(win, 1, txt, .{ .fg = .{ .rgb = .{ 0xff, 0x40, 0x40 } } });
+            top = 3;
+        }
+    } else if (snap.statusMsg()) |s| {
+        if (snap.updates == 0 and win.height >= 3) {
+            var sbuf: [160]u8 = undefined;
+            const txt = std.fmt.bufPrint(&sbuf, " {s} ", .{s}) catch " ... ";
+            fillRow(win, 1, txt, Style.dim);
             top = 3;
         }
     }
 
-    // === Bottom hint bar ===
-    const hint = " [1]SOL  [2]BTC  [3]ETH  [r]refresh  [q]quit ";
+    const hint = " [q]quit  [Ctrl-C]quit ";
     fillRow(win, win.height -| 1, hint, Style.status);
 
-    // === Two columns ===
-    // height: rows between the status block and the hint bar. Use saturating
-    // subtraction throughout so a tiny window just clips the table.
     const middle_h: u16 = (win.height -| top) -| 1;
     if (middle_h == 0 or win.width < 2) return;
 
@@ -246,17 +372,12 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
 
 fn fillRow(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void {
     writeAsciiAt(win, 0, y, text, style);
-    // Background-fill the rest of the row with spaces in the same style.
     var x: u16 = @intCast(@min(text.len, win.width));
     while (x < win.width) : (x += 1) {
         win.writeCell(x, y, .{ .char = .{ .grapheme = " ", .width = 1 }, .style = style });
     }
 }
 
-/// Write an ASCII string straight into cells, one byte per cell. Bypasses
-/// vaxis' grapheme iterator entirely — which is what we want for
-/// rendering pre-known-ASCII status text and price rows. Any non-ASCII
-/// byte gets rendered as `?` rather than corrupting the buffer.
 fn writeAsciiAt(win: vaxis.Window, x0: u16, y: u16, text: []const u8, style: vaxis.Style) void {
     if (y >= win.height) return;
     for (text, 0..) |b, i| {
@@ -267,10 +388,6 @@ fn writeAsciiAt(win: vaxis.Window, x0: u16, y: u16, text: []const u8, style: vax
     }
 }
 
-/// Returns a stable one-byte slice for any ASCII printable code. The
-/// `vaxis.Cell.char.grapheme` field is `[]const u8` and Vaxis requires
-/// the slice to outlive the cell — pointing into a static lookup table
-/// guarantees that.
 fn asciiCell(b: u8) []const u8 {
     return ascii_glyphs[b - 0x20 .. b - 0x20 + 1];
 }
@@ -279,10 +396,7 @@ const ascii_glyphs: [95]u8 =
     " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~".*;
 
 // ---------------------------------------------------------------------------
-// Headless rendering tests. These don't need a real terminal — we build a
-// vaxis.Screen of arbitrary dimensions, hand the root window to `paint`,
-// and assert it neither panics nor crashes the program. Regression
-// coverage for the 0×0 integer-overflow bug.
+// Tests (headless paint)
 // ---------------------------------------------------------------------------
 
 fn fakeWindow(screen: *vaxis.Screen) vaxis.Window {
@@ -305,8 +419,7 @@ fn testPaintAt(width: u16, height: u16, snap: *const Snap) !void {
         .y_pixel = 0,
     });
     defer screen.deinit(std.testing.allocator);
-    const win = fakeWindow(&screen);
-    paint(win, snap, 0);
+    paint(fakeWindow(&screen), snap, 0);
 }
 
 test "paint does not panic on 0x0 window" {
@@ -332,19 +445,13 @@ test "paint does not panic on a typical 80x24 terminal" {
 
 test "paint with last_err shows the error row" {
     var snap: Snap = .{ .symbol = "SOL" };
-    snap.last_err = "ServerClosed";
+    const e = "ServerClosed";
+    @memcpy(snap.last_err_buf[0..e.len], e);
+    snap.last_err_len = e.len;
     try testPaintAt(80, 24, &snap);
 }
 
 test "paint output is ASCII-only — no UTF-8 graphemes" {
-    // vaxis splits text into graphemes, but the unicode_core capability
-    // is negotiated asynchronously via queryTerminal. Until the response
-    // arrives, vaxis falls back to byte-by-byte splitting, which mangles
-    // UTF-8 (you get the dreaded U+FFFD replacement character on screen).
-    // Keeping every emitted character inside ASCII sidesteps that race.
-    //
-    // This test scans every Cell.char.grapheme written by `paint` and
-    // asserts each one is a single ASCII byte.
     var snap: Snap = .{ .symbol = "SOL", .slot = 123, .mid = 86.21 };
     snap.bids_total = 3;
     snap.asks_total = 3;
@@ -352,7 +459,10 @@ test "paint output is ASCII-only — no UTF-8 graphemes" {
         snap.bids[i] = .{ 86.20, 100.0 };
         snap.asks[i] = .{ 86.22, 100.0 };
     }
-    snap.last_err = "ServerClosed"; // also exercise the error row
+    const e = "ServerClosed";
+    @memcpy(snap.last_err_buf[0..e.len], e);
+    snap.last_err_len = e.len;
+
     var screen = try vaxis.Screen.init(std.testing.allocator, .{
         .rows = 24,
         .cols = 80,
@@ -383,6 +493,5 @@ test "paint clips correctly when window is shorter than bids count" {
         snap.bids[i] = .{ 86.20, 100.0 };
         snap.asks[i] = .{ 86.22, 100.0 };
     }
-    // Only 4 rows total — should not panic, just clip.
     try testPaintAt(80, 4, &snap);
 }
