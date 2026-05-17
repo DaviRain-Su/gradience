@@ -224,8 +224,8 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
         .height = middle_h,
     });
 
-    _ = left.printSegment(.{ .text = " BIDS  (price x size)", .style = Style.dim }, .{});
-    _ = right.printSegment(.{ .text = " ASKS  (price x size)", .style = Style.dim }, .{});
+    writeAsciiAt(left, 0, 0, " BIDS  (price x size)", Style.dim);
+    writeAsciiAt(right, 0, 0, " ASKS  (price x size)", Style.dim);
 
     var row_buf: [128]u8 = undefined;
     const max_rows: usize = if (middle_h > 1) middle_h - 1 else 0;
@@ -235,27 +235,48 @@ fn paint(win: vaxis.Window, snap: *const Snap, now_ms: i64) void {
     var i: usize = 0;
     while (i < bids_n) : (i += 1) {
         const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} x {d:<12.4}", .{ snap.bids[i][0], snap.bids[i][1] }) catch continue;
-        const child = left.child(.{ .y_off = @intCast(i + 1) });
-        _ = child.printSegment(.{ .text = txt, .style = Style.bid }, .{});
+        writeAsciiAt(left, 0, @intCast(i + 1), txt, Style.bid);
     }
     i = 0;
     while (i < asks_n) : (i += 1) {
         const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} x {d:<12.4}", .{ snap.asks[i][0], snap.asks[i][1] }) catch continue;
-        const child = right.child(.{ .y_off = @intCast(i + 1) });
-        _ = child.printSegment(.{ .text = txt, .style = Style.ask }, .{});
+        writeAsciiAt(right, 0, @intCast(i + 1), txt, Style.ask);
     }
 }
 
 fn fillRow(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void {
-    if (y >= win.height) return;
-    // Paint the whole row with the background style first.
-    var x: u16 = 0;
+    writeAsciiAt(win, 0, y, text, style);
+    // Background-fill the rest of the row with spaces in the same style.
+    var x: u16 = @intCast(@min(text.len, win.width));
     while (x < win.width) : (x += 1) {
-        win.writeCell(x, y, .{ .char = .{ .grapheme = " " }, .style = style });
+        win.writeCell(x, y, .{ .char = .{ .grapheme = " ", .width = 1 }, .style = style });
     }
-    const child = win.child(.{ .y_off = y });
-    _ = child.printSegment(.{ .text = text, .style = style }, .{});
 }
+
+/// Write an ASCII string straight into cells, one byte per cell. Bypasses
+/// vaxis' grapheme iterator entirely — which is what we want for
+/// rendering pre-known-ASCII status text and price rows. Any non-ASCII
+/// byte gets rendered as `?` rather than corrupting the buffer.
+fn writeAsciiAt(win: vaxis.Window, x0: u16, y: u16, text: []const u8, style: vaxis.Style) void {
+    if (y >= win.height) return;
+    for (text, 0..) |b, i| {
+        const x: u16 = x0 + @as(u16, @intCast(i));
+        if (x >= win.width) return;
+        const ch: []const u8 = if (b < 0x20 or b >= 0x7f) "?" else asciiCell(b);
+        win.writeCell(x, y, .{ .char = .{ .grapheme = ch, .width = 1 }, .style = style });
+    }
+}
+
+/// Returns a stable one-byte slice for any ASCII printable code. The
+/// `vaxis.Cell.char.grapheme` field is `[]const u8` and Vaxis requires
+/// the slice to outlive the cell — pointing into a static lookup table
+/// guarantees that.
+fn asciiCell(b: u8) []const u8 {
+    return ascii_glyphs[b - 0x20 .. b - 0x20 + 1];
+}
+
+const ascii_glyphs: [95]u8 =
+    " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~".*;
 
 // ---------------------------------------------------------------------------
 // Headless rendering tests. These don't need a real terminal — we build a
