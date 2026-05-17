@@ -1,0 +1,227 @@
+//! Live Phoenix orderbook TUI built on libvaxis.
+//!
+//! Two-column layout:
+//!   - status bar at the top (symbol, mid price, slot, last fetch)
+//!   - left  pane: bids (green), highest price first
+//!   - right pane: asks (red),  lowest price first
+//!   - hint bar at the bottom (1/2/3 to switch markets, q to quit)
+//!
+//! Data flow: HTTP polling once per second via the existing
+//! `PhoenixHttpClient`. The orderbook payload (`OrderbookView`) is
+//! already strongly typed, so rendering is just iterating two `[2]f64`
+//! arrays.
+//!
+//! Run with: `zig build tui -- SOL` (or BTC / ETH).
+
+const std = @import("std");
+const Io = std.Io;
+const vaxis = @import("vaxis");
+const rise = @import("gradience_bot");
+
+pub const panic = vaxis.panic_handler;
+
+const Event = union(enum) {
+    key_press: vaxis.Key,
+    winsize: vaxis.Winsize,
+};
+
+const ROWS_TO_SHOW: usize = 18;
+
+const Style = struct {
+    pub const bid: vaxis.Style = .{ .fg = .{ .rgb = .{ 0x6c, 0xd1, 0x7c } } }; // green
+    pub const ask: vaxis.Style = .{ .fg = .{ .rgb = .{ 0xff, 0x6b, 0x6b } } }; // red
+    pub const mid: vaxis.Style = .{ .fg = .{ .rgb = .{ 0xff, 0xd7, 0x00 } }, .bold = true };
+    pub const dim: vaxis.Style = .{ .fg = .{ .rgb = .{ 0x80, 0x80, 0x80 } } };
+    pub const status: vaxis.Style = .{
+        .fg = .{ .rgb = .{ 0xff, 0xff, 0xff } },
+        .bg = .{ .rgb = .{ 0x1a, 0x1b, 0x26 } },
+        .bold = true,
+    };
+};
+
+const Snap = struct {
+    symbol: []const u8,
+    slot: f64 = 0,
+    mid: f64 = 0,
+    bids: [ROWS_TO_SHOW][2]f64 = @splat(.{ 0, 0 }),
+    bids_total: usize = 0,
+    asks: [ROWS_TO_SHOW][2]f64 = @splat(.{ 0, 0 }),
+    asks_total: usize = 0,
+    last_ok_ms: i64 = 0,
+    last_err: ?[]const u8 = null,
+};
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    const alloc = init.gpa;
+
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    var symbol_buf: [16]u8 = undefined;
+    var symbol: []const u8 = blk: {
+        if (args.len > 1) {
+            const len = @min(args[1].len, symbol_buf.len);
+            @memcpy(symbol_buf[0..len], args[1][0..len]);
+            break :blk symbol_buf[0..len];
+        }
+        const s = "SOL";
+        @memcpy(symbol_buf[0..s.len], s);
+        break :blk symbol_buf[0..s.len];
+    };
+
+    var client: rise.PhoenixHttpClient = try .init(alloc, io, .{});
+    defer client.deinit();
+
+    var snap: Snap = .{ .symbol = symbol };
+
+    var buffer: [1024]u8 = undefined;
+    var tty: vaxis.Tty = try .init(io, &buffer);
+    defer tty.deinit();
+
+    var vx = try vaxis.init(io, alloc, init.environ_map, .{});
+    defer vx.deinit(alloc, tty.writer());
+
+    var loop: vaxis.Loop(Event) = .init(io, &tty, &vx);
+    try loop.start();
+    defer loop.stop();
+
+    try vx.enterAltScreen(tty.writer());
+    try vx.queryTerminal(tty.writer(), .fromSeconds(1));
+
+    // Initial fetch + render before the first event arrives.
+    try refresh(&client, &snap, io);
+    try render(&vx, &tty, &snap, io);
+
+    var next_refresh_ms: i64 = nowMs(io) + 1000;
+    var last_err_buf: [256]u8 = undefined;
+
+    while (true) {
+        // Drain pending events (non-blocking).
+        while (try loop.tryEvent()) |event| {
+            switch (event) {
+                .key_press => |key| {
+                    if (key.matches('c', .{ .ctrl = true })) return;
+                    if (key.matches('q', .{})) return;
+                    if (key.matches('1', .{})) symbol = setSymbol(&symbol_buf, "SOL");
+                    if (key.matches('2', .{})) symbol = setSymbol(&symbol_buf, "BTC");
+                    if (key.matches('3', .{})) symbol = setSymbol(&symbol_buf, "ETH");
+                    if (key.matches('r', .{})) next_refresh_ms = 0; // force refresh
+
+                    if (!std.mem.eql(u8, snap.symbol, symbol)) {
+                        snap = .{ .symbol = symbol };
+                        next_refresh_ms = 0;
+                    }
+                },
+                .winsize => |ws| try vx.resize(alloc, tty.writer(), ws),
+            }
+        }
+
+        const now = nowMs(io);
+        if (now >= next_refresh_ms) {
+            refresh(&client, &snap, io) catch |err| {
+                const msg = std.fmt.bufPrint(&last_err_buf, "{s}", .{@errorName(err)}) catch "?";
+                snap.last_err = msg;
+            };
+            next_refresh_ms = now + 1000;
+        }
+
+        try render(&vx, &tty, &snap, io);
+        try io.sleep(.fromMilliseconds(50), .real);
+    }
+}
+
+fn setSymbol(buf: *[16]u8, s: []const u8) []const u8 {
+    @memcpy(buf[0..s.len], s);
+    return buf[0..s.len];
+}
+
+fn nowMs(io: Io) i64 {
+    const ts = Io.Clock.now(.real, io);
+    return @intCast(@divTrunc(ts.nanoseconds, std.time.ns_per_ms));
+}
+
+fn refresh(client: *rise.PhoenixHttpClient, snap: *Snap, io: Io) !void {
+    var parsed = client.orderbooks().getOrderbook(snap.symbol, .{}) catch |err| {
+        snap.last_err = @errorName(err);
+        return err;
+    };
+    defer parsed.deinit();
+    const ob = parsed.value;
+
+    snap.slot = ob.slot;
+    snap.mid = ob.mid orelse 0;
+    snap.bids_total = @min(ob.bids.len, ROWS_TO_SHOW);
+    @memcpy(snap.bids[0..snap.bids_total], ob.bids[0..snap.bids_total]);
+    snap.asks_total = @min(ob.asks.len, ROWS_TO_SHOW);
+    @memcpy(snap.asks[0..snap.asks_total], ob.asks[0..snap.asks_total]);
+    snap.last_ok_ms = nowMs(io);
+    snap.last_err = null;
+}
+
+fn render(vx: *vaxis.Vaxis, tty: *vaxis.Tty, snap: *const Snap, io: Io) !void {
+    const win = vx.window();
+    win.clear();
+
+    // === Top status bar (1 row) ===
+    var status_buf: [256]u8 = undefined;
+    const ago = if (snap.last_ok_ms == 0) @as(i64, -1) else @divTrunc(nowMs(io) - snap.last_ok_ms, 1000);
+    const status_text = std.fmt.bufPrint(&status_buf, " Phoenix · {s} · mid={d:.4} · slot={d:.0} · last={d}s ago ", .{
+        snap.symbol,
+        snap.mid,
+        snap.slot,
+        ago,
+    }) catch " status ";
+    fillRow(win, 0, status_text, Style.status);
+
+    if (snap.last_err) |err| {
+        var err_buf: [128]u8 = undefined;
+        const txt = std.fmt.bufPrint(&err_buf, " err: {s} ", .{err}) catch " err ";
+        fillRow(win, 1, txt, .{ .fg = .{ .rgb = .{ 0xff, 0x40, 0x40 } } });
+    }
+
+    // === Two columns ===
+    const top = if (snap.last_err != null) @as(u16, 3) else @as(u16, 2);
+    const col_w = win.width / 2;
+    const left = win.child(.{ .x_off = 0, .y_off = top, .width = col_w, .height = win.height - top - 1 });
+    const right = win.child(.{ .x_off = col_w, .y_off = top, .width = win.width - col_w, .height = win.height - top - 1 });
+
+    // Headers
+    _ = left.printSegment(.{ .text = " BIDS  (price × size)\n", .style = Style.dim }, .{});
+    _ = right.printSegment(.{ .text = " ASKS  (price × size)\n", .style = Style.dim }, .{});
+
+    var row_buf: [128]u8 = undefined;
+    var i: usize = 0;
+    while (i < snap.bids_total) : (i += 1) {
+        const px = snap.bids[i][0];
+        const sz = snap.bids[i][1];
+        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ px, sz }) catch continue;
+        const child = left.child(.{ .y_off = @intCast(i + 1) });
+        _ = child.printSegment(.{ .text = txt, .style = Style.bid }, .{});
+    }
+    i = 0;
+    while (i < snap.asks_total) : (i += 1) {
+        const px = snap.asks[i][0];
+        const sz = snap.asks[i][1];
+        const txt = std.fmt.bufPrint(&row_buf, "  {d:>12.4} × {d:<12.4}", .{ px, sz }) catch continue;
+        const child = right.child(.{ .y_off = @intCast(i + 1) });
+        _ = child.printSegment(.{ .text = txt, .style = Style.ask }, .{});
+    }
+
+    // === Bottom hint bar ===
+    if (win.height > 0) {
+        const hint = " [1]SOL  [2]BTC  [3]ETH  [r]refresh  [q]quit ";
+        fillRow(win, win.height - 1, hint, Style.status);
+    }
+
+    try vx.render(tty.writer());
+}
+
+fn fillRow(win: vaxis.Window, y: u16, text: []const u8, style: vaxis.Style) void {
+    if (y >= win.height) return;
+    // Paint the whole row with the background style first.
+    var x: u16 = 0;
+    while (x < win.width) : (x += 1) {
+        win.writeCell(x, y, .{ .char = .{ .grapheme = " " }, .style = style });
+    }
+    const child = win.child(.{ .y_off = y });
+    _ = child.printSegment(.{ .text = text, .style = style }, .{});
+}

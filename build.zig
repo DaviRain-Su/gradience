@@ -89,6 +89,31 @@ pub fn build(b: *std.Build) void {
     // by passing `--prefix` or `-p`.
     b.installArtifact(exe);
 
+    // ----- TUI binary (src/tui.zig) using libvaxis -----
+    const vaxis = b.dependency("vaxis", .{
+        .target = target,
+        .optimize = optimize,
+    });
+    const tui_exe = b.addExecutable(.{
+        .name = "gradience_tui",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/tui.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "gradience_bot", .module = mod },
+                .{ .name = "vaxis", .module = vaxis.module("vaxis") },
+            },
+        }),
+    });
+    b.installArtifact(tui_exe);
+
+    const tui_run_step = b.step("tui", "Run the live orderbook TUI");
+    const tui_run_cmd = b.addRunArtifact(tui_exe);
+    tui_run_cmd.step.dependOn(b.getInstallStep());
+    tui_run_step.dependOn(&tui_run_cmd.step);
+    if (b.args) |args| tui_run_cmd.addArgs(args);
+
     // This creates a top level step. Top level steps have a name and can be
     // invoked by name when running `zig build` (e.g. `zig build run`).
     // This will evaluate the `run` step rather than the default step.
