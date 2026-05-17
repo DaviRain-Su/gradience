@@ -196,9 +196,9 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     const payer = placeholder;
     _ = kp;
 
-    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.DEFAULT_RPC_URL);
+    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.default_rpc_url);
     defer rpc.deinit();
-    var bh = try rpc.getLatestBlockhash(.confirmed);
+    var bh = try rpc.get_latest_blockhash(.confirmed);
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
@@ -214,7 +214,7 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
         \\
     , .{ symbol, price_ticks, lots });
 
-    var sim = rpc.simulateTransaction(tx) catch |err| {
+    var sim = rpc.simulate_transaction(tx) catch |err| {
         try stdout.print("simulate error: {s}\n", .{@errorName(err)});
         if (client.lastError()) |le| {
             try stdout.print("  last server err: code={?s} msg={?s}\n", .{ le.code, le.message });
@@ -239,9 +239,9 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     defer snap.deinit();
     const payer = try sol.Pubkey.from_base58(snap.value.exchange.currentAuthorities.rootAuthority);
 
-    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.DEFAULT_RPC_URL);
+    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.default_rpc_url);
     defer rpc.deinit();
-    var bh = try rpc.getLatestBlockhash(.confirmed);
+    var bh = try rpc.get_latest_blockhash(.confirmed);
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
@@ -261,7 +261,7 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     defer tx.deinit();
 
     try stdout.print("=== simulate RegisterTrader (rootAuthority payer) ===\n", .{});
-    var sim = rpc.simulateTransaction(tx) catch |err| {
+    var sim = rpc.simulate_transaction(tx) catch |err| {
         try stdout.print("simulate error: {s}\n", .{@errorName(err)});
         return;
     };
@@ -361,9 +361,9 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
     });
     defer phoenix.ixs.freeInstruction(gpa, ix);
 
-    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.DEFAULT_RPC_URL);
+    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.default_rpc_url);
     defer rpc.deinit();
-    var bh = try rpc.getLatestBlockhash(.confirmed);
+    var bh = try rpc.get_latest_blockhash(.confirmed);
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
@@ -396,9 +396,9 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
     const kp: sol.Keypair = .generate(io);
     const payer = kp.pubkey();
 
-    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.DEFAULT_RPC_URL);
+    var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.default_rpc_url);
     defer rpc.deinit();
-    var bh = try rpc.getLatestBlockhash(.confirmed);
+    var bh = try rpc.get_latest_blockhash(.confirmed);
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
@@ -497,9 +497,9 @@ fn wsDemo(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: []const u8
 }
 
 fn printBlockhash(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
-    var rpc = try rise.sol.rpc.Client.init(gpa, io, rise.sol.rpc.DEFAULT_RPC_URL);
+    var rpc = try rise.sol.rpc.Client.init(gpa, io, rise.sol.rpc.default_rpc_url);
     defer rpc.deinit();
-    var parsed = try rpc.getLatestBlockhash(.confirmed);
+    var parsed = try rpc.get_latest_blockhash(.confirmed);
     defer parsed.deinit();
     try stdout.print(
         "blockhash={s} lastValidBlockHeight={d}\n",

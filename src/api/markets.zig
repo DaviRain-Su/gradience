@@ -36,7 +36,7 @@ pub const Client = struct {
     transport: *Transport,
 
     pub fn getMarkets(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(std.json.Value, .GET, "/exchange/markets", .{});
+        return self.transport.send_json(std.json.Value, .GET, "/exchange/markets", .{});
     }
 
     pub fn getMarket(
@@ -47,7 +47,7 @@ pub const Client = struct {
         defer buf.deinit();
         buf.writer.writeAll("/exchange/market/") catch return error.OutOfMemory;
         encodePath(&buf.writer, symbol) catch return error.OutOfMemory;
-        return self.transport.sendJson(std.json.Value, .GET, buf.written(), .{});
+        return self.transport.send_json(std.json.Value, .GET, buf.written(), .{});
     }
 
     /// Typed view of `/exchange/market/{symbol}` — only the trading-critical
@@ -60,7 +60,7 @@ pub const Client = struct {
         defer buf.deinit();
         buf.writer.writeAll("/exchange/market/") catch return error.OutOfMemory;
         encodePath(&buf.writer, symbol) catch return error.OutOfMemory;
-        return self.transport.sendJson(MarketConfig, .GET, buf.written(), .{});
+        return self.transport.send_json(MarketConfig, .GET, buf.written(), .{});
     }
 
     pub fn getMarketStatsHistory(
@@ -93,7 +93,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             buf.written(),
@@ -104,7 +104,7 @@ pub const Client = struct {
     pub fn getNextCommodityMarketTransition(
         self: Client,
     ) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             "/v1/market/next-commodity-market-transition",

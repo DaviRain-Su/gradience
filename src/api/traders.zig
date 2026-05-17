@@ -34,7 +34,7 @@ pub const Client = struct {
         defer path.deinit();
         path.writer.writeAll("/v1/view/trader/") catch return error.OutOfMemory;
         path.writer.writeAll(pubkey) catch return error.OutOfMemory;
-        return self.transport.sendJson(std.json.Value, .GET, path.written(), .{});
+        return self.transport.send_json(std.json.Value, .GET, path.written(), .{});
     }
 
     pub fn getTraderState(
@@ -55,7 +55,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),
@@ -81,7 +81,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),
@@ -102,7 +102,7 @@ pub const Client = struct {
 
         var ps_buf: [6]http.Param = undefined;
         const n = buildHistoricalParams(&ps_buf, request);
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),
@@ -123,7 +123,7 @@ pub const Client = struct {
 
         var ps_buf: [6]http.Param = undefined;
         const n = buildHistoricalParams(&ps_buf, request);
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),
@@ -132,7 +132,7 @@ pub const Client = struct {
     }
 
     pub fn getTraderCapabilities(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             "/v1/view/trader-capabilities",
@@ -172,7 +172,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),

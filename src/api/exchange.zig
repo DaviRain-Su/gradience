@@ -67,27 +67,27 @@ pub const Client = struct {
     transport: *Transport,
 
     pub fn getExchange(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(std.json.Value, .GET, "/exchange", .{});
+        return self.transport.send_json(std.json.Value, .GET, "/exchange", .{});
     }
 
     pub fn getSnapshot(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(std.json.Value, .GET, "/v1/exchange/snapshot", .{});
+        return self.transport.send_json(std.json.Value, .GET, "/v1/exchange/snapshot", .{});
     }
 
     pub fn getSnapshotTyped(self: Client) Error!std.json.Parsed(ExchangeSnapshot) {
-        return self.transport.sendJson(ExchangeSnapshot, .GET, "/v1/exchange/snapshot", .{});
+        return self.transport.send_json(ExchangeSnapshot, .GET, "/v1/exchange/snapshot", .{});
     }
 
     pub fn getStatus(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(std.json.Value, .GET, "/exchange/status", .{});
+        return self.transport.send_json(std.json.Value, .GET, "/exchange/status", .{});
     }
 
     pub fn getKeys(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(std.json.Value, .GET, "/exchange/keys", .{});
+        return self.transport.send_json(std.json.Value, .GET, "/exchange/keys", .{});
     }
 
     pub fn getMarkets(self: Client) Error!std.json.Parsed(std.json.Value) {
-        return self.transport.sendJson(std.json.Value, .GET, "/exchange/markets", .{});
+        return self.transport.send_json(std.json.Value, .GET, "/exchange/markets", .{});
     }
 
     pub fn getMarket(
@@ -98,7 +98,7 @@ pub const Client = struct {
         defer buf.deinit();
         buf.writer.writeAll("/exchange/market/") catch return error.OutOfMemory;
         encodePath(&buf.writer, symbol) catch return error.OutOfMemory;
-        return self.transport.sendJson(std.json.Value, .GET, buf.written(), .{});
+        return self.transport.send_json(std.json.Value, .GET, buf.written(), .{});
     }
 };
 

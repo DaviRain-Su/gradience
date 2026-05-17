@@ -65,7 +65,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),
@@ -92,7 +92,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             "/v1/funding/overview",
@@ -130,7 +130,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),
@@ -180,7 +180,7 @@ pub const Client = struct {
             n += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),

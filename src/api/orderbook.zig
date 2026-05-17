@@ -45,7 +45,7 @@ pub const Client = struct {
             ps_len += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             OrderbookView,
             .GET,
             path.written(),
@@ -75,7 +75,7 @@ pub const Client = struct {
             ps_len += 1;
         }
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             std.json.Value,
             .GET,
             path.written(),

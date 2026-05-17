@@ -52,7 +52,7 @@ pub const Client = struct {
         ) catch return error.OutOfMemory;
         defer self.transport.allocator.free(body);
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             ActivateResponse,
             .POST,
             "/v1/invite/activate",
@@ -71,7 +71,7 @@ pub const Client = struct {
         ) catch return error.OutOfMemory;
         defer self.transport.allocator.free(body);
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             ActivateResponse,
             .POST,
             "/v1/invite/activate-with-referral",
@@ -90,7 +90,7 @@ pub const Client = struct {
         ) catch return error.OutOfMemory;
         defer self.transport.allocator.free(body);
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             ValidateResponse,
             .POST,
             "/v1/invite/validate",
@@ -109,7 +109,7 @@ pub const Client = struct {
         path_buf.writer.writeAll("/v1/invite/check/") catch return error.OutOfMemory;
         path_buf.writer.writeAll(wallet) catch return error.OutOfMemory;
 
-        return self.transport.sendJson(
+        return self.transport.send_json(
             CheckWalletResponse,
             .GET,
             path_buf.written(),

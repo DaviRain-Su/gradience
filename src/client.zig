@@ -13,7 +13,7 @@ const http = @import("http.zig");
 pub const Transport = http.Transport;
 pub const Error = http.Error;
 pub const PhoenixHttpError = http.PhoenixHttpError;
-pub const DEFAULT_API_URL = http.DEFAULT_API_URL;
+pub const DEFAULT_API_URL = http.default_api_url;
 
 pub const invite = @import("api/invite.zig");
 pub const exchange = @import("api/exchange.zig");
