@@ -38,7 +38,7 @@ pub const RegisterTraderParams = struct {
     subaccount_index: u8,
 };
 
-pub fn registerTrader(
+pub fn register_trader(
     allocator: std.mem.Allocator,
     p: RegisterTraderParams,
 ) !Instruction {
@@ -88,7 +88,7 @@ pub const MarketActionAccounts = struct {
     active_trader_buffer: []const Pubkey,
 };
 
-fn appendMarketActionAccounts(
+fn append_market_action_accounts(
     allocator: std.mem.Allocator,
     accounts: *std.ArrayList(AccountMeta),
     a: MarketActionAccounts,
@@ -109,7 +109,7 @@ fn appendMarketActionAccounts(
 // place_limit_order
 // ---------------------------------------------------------------------------
 
-pub fn placeLimitOrder(
+pub fn place_limit_order(
     allocator: std.mem.Allocator,
     accounts: MarketActionAccounts,
     limit: order_packet.Limit,
@@ -126,7 +126,7 @@ pub fn placeLimitOrder(
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
-    try appendMarketActionAccounts(allocator, &acc, accounts);
+    try append_market_action_accounts(allocator, &acc, accounts);
 
     return .{
         .program_id = C.PHOENIX_PROGRAM_ID,
@@ -139,7 +139,7 @@ pub fn placeLimitOrder(
 // place_market_order (= ImmediateOrCancel)
 // ---------------------------------------------------------------------------
 
-pub fn placeMarketOrder(
+pub fn place_market_order(
     allocator: std.mem.Allocator,
     accounts: MarketActionAccounts,
     ioc: order_packet.ImmediateOrCancel,
@@ -156,7 +156,7 @@ pub fn placeMarketOrder(
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
-    try appendMarketActionAccounts(allocator, &acc, accounts);
+    try append_market_action_accounts(allocator, &acc, accounts);
 
     return .{
         .program_id = C.PHOENIX_PROGRAM_ID,
@@ -169,7 +169,7 @@ pub fn placeMarketOrder(
 // cancel_orders_by_id
 // ---------------------------------------------------------------------------
 
-pub fn cancelOrdersById(
+pub fn cancel_orders_by_id(
     allocator: std.mem.Allocator,
     accounts: MarketActionAccounts,
     order_ids: []const types.CancelId,
@@ -190,7 +190,7 @@ pub fn cancelOrdersById(
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
-    try appendMarketActionAccounts(allocator, &acc, accounts);
+    try append_market_action_accounts(allocator, &acc, accounts);
 
     return .{
         .program_id = C.PHOENIX_PROGRAM_ID,
@@ -214,7 +214,7 @@ pub const DepositFundsParams = struct {
     permission_account: ?Pubkey = null,
 };
 
-pub fn depositFunds(
+pub fn deposit_funds(
     allocator: std.mem.Allocator,
     p: DepositFundsParams,
 ) !Instruction {
@@ -249,7 +249,7 @@ pub fn depositFunds(
 // withdraw_funds (same account shape as deposit)
 // ---------------------------------------------------------------------------
 
-pub fn withdrawFunds(
+pub fn withdraw_funds(
     allocator: std.mem.Allocator,
     p: DepositFundsParams,
 ) !Instruction {
@@ -298,7 +298,7 @@ pub const MultiLimitOrderParams = struct {
     slide: bool = false,
 };
 
-pub fn placeMultiLimitOrder(
+pub fn place_multi_limit_order(
     allocator: std.mem.Allocator,
     p: MultiLimitOrderParams,
 ) !Instruction {
@@ -313,9 +313,9 @@ pub fn placeMultiLimitOrder(
     // MultipleOrderPacket: bids: Vec<CondensedOrder>, asks: Vec<CondensedOrder>,
     //   client_order_id: Option<[u8;16]>, slide: bool
     try w.write_u32_le(@intCast(p.bids.len));
-    for (p.bids) |b| try writeCondensedOrder(&w, b);
+    for (p.bids) |b| try write_condensed_order(&w, b);
     try w.write_u32_le(@intCast(p.asks.len));
-    for (p.asks) |a| try writeCondensedOrder(&w, a);
+    for (p.asks) |a| try write_condensed_order(&w, a);
     if (p.client_order_id) |id| {
         try w.write_option_present();
         try w.write_bytes(&id);
@@ -326,7 +326,7 @@ pub fn placeMultiLimitOrder(
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
-    try appendMarketActionAccounts(allocator, &acc, p.accounts);
+    try append_market_action_accounts(allocator, &acc, p.accounts);
 
     return .{
         .program_id = C.PHOENIX_PROGRAM_ID,
@@ -335,7 +335,7 @@ pub fn placeMultiLimitOrder(
     };
 }
 
-fn writeCondensedOrder(w: *sol.borsh.Writer, o: CondensedOrder) !void {
+fn write_condensed_order(w: *sol.borsh.Writer, o: CondensedOrder) !void {
     try w.write_u64_le(o.price_in_ticks);
     try w.write_u64_le(o.size_in_base_lots);
     if (o.last_valid_slot) |s| {
@@ -358,7 +358,7 @@ pub const CancelStopLossParams = struct {
     execution_direction: types.Direction,
 };
 
-pub fn cancelStopLoss(
+pub fn cancel_stop_loss(
     allocator: std.mem.Allocator,
     p: CancelStopLossParams,
 ) !Instruction {
@@ -367,7 +367,7 @@ pub fn cancelStopLoss(
     try data.appendSlice(allocator, &D.cancel_stop_loss);
     try data.append(allocator, @intFromEnum(p.execution_direction));
 
-    const stop_loss_pda = (try @import("constants.zig").stopLossAddress(p.trader_account, p.asset_id)).address;
+    const stop_loss_pda = (try @import("constants.zig").stop_loss_address(p.trader_account, p.asset_id)).address;
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -401,7 +401,7 @@ pub const TransferCollateralParams = struct {
     active_trader_buffer: []const Pubkey,
 };
 
-pub fn transferCollateral(
+pub fn transfer_collateral(
     allocator: std.mem.Allocator,
     p: TransferCollateralParams,
 ) !Instruction {
@@ -439,7 +439,7 @@ pub const TransferCollateralChildToParentParams = struct {
     active_trader_buffer: []const Pubkey,
 };
 
-pub fn transferCollateralChildToParent(
+pub fn transfer_collateral_child_to_parent(
     allocator: std.mem.Allocator,
     p: TransferCollateralChildToParentParams,
 ) !Instruction {
@@ -477,7 +477,7 @@ pub const SyncParentToChildParams = struct {
     global_trader_index: []const Pubkey,
 };
 
-pub fn syncParentToChild(
+pub fn sync_parent_to_child(
     allocator: std.mem.Allocator,
     p: SyncParentToChildParams,
 ) !Instruction {
@@ -514,7 +514,7 @@ pub const EmberParams = struct {
     trader_phoenix_account: Pubkey,
 };
 
-pub fn emberDeposit(
+pub fn ember_deposit(
     allocator: std.mem.Allocator,
     p: EmberParams,
     amount: u64,
@@ -525,8 +525,8 @@ pub fn emberDeposit(
     try w.write_bytes(&D.ember_deposit);
     try w.write_u64_le(amount);
 
-    const ember_state = (try @import("constants.zig").emberStateAddress()).address;
-    const ember_vault = (try @import("constants.zig").emberVaultAddress()).address;
+    const ember_state = (try @import("constants.zig").ember_state_address()).address;
+    const ember_vault = (try @import("constants.zig").ember_vault_address()).address;
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -547,7 +547,7 @@ pub fn emberDeposit(
 }
 
 /// `amount = null` withdraws the full balance.
-pub fn emberWithdraw(
+pub fn ember_withdraw(
     allocator: std.mem.Allocator,
     p: EmberParams,
     amount: ?u64,
@@ -563,8 +563,8 @@ pub fn emberWithdraw(
         try w.write_option_absent();
     }
 
-    const ember_state = (try @import("constants.zig").emberStateAddress()).address;
-    const ember_vault = (try @import("constants.zig").emberVaultAddress()).address;
+    const ember_state = (try @import("constants.zig").ember_state_address()).address;
+    const ember_vault = (try @import("constants.zig").ember_vault_address()).address;
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -597,7 +597,7 @@ pub const CreateConditionalOrdersAccountParams = struct {
     capacity: u8,
 };
 
-pub fn createConditionalOrdersAccount(
+pub fn create_conditional_orders_account(
     allocator: std.mem.Allocator,
     p: CreateConditionalOrdersAccountParams,
 ) !Instruction {
@@ -649,7 +649,7 @@ pub const PlacePositionConditionalOrderParams = struct {
     size_percent: ?u8 = null,
 };
 
-pub fn placePositionConditionalOrder(
+pub fn place_position_conditional_order(
     allocator: std.mem.Allocator,
     p: PlacePositionConditionalOrderParams,
 ) !Instruction {
@@ -667,9 +667,9 @@ pub fn placePositionConditionalOrder(
     var w = sol.borsh.writer(&data, allocator);
     try w.write_bytes(&D.place_position_conditional_order);
     try w.write_u32_le(p.asset_id);
-    try writeOptionTrigger(&w, p.greater_trigger_order);
-    try writeOptionTrigger(&w, p.less_trigger_order);
-    try writeOptionU64(&w, p.size_base_lots);
+    try write_option_trigger(&w, p.greater_trigger_order);
+    try write_option_trigger(&w, p.less_trigger_order);
+    try write_option_u64(&w, p.size_base_lots);
     if (p.size_percent) |pct| {
         try w.write_option_present();
         try w.write_u8(pct);
@@ -718,7 +718,7 @@ pub const PlaceAttachedConditionalOrderParams = struct {
     less_trigger_order: ?types.TriggerOrderParams = null,
 };
 
-pub fn placeAttachedConditionalOrder(
+pub fn place_attached_conditional_order(
     allocator: std.mem.Allocator,
     p: PlaceAttachedConditionalOrderParams,
 ) !Instruction {
@@ -736,8 +736,8 @@ pub fn placeAttachedConditionalOrder(
     try w.write_u64_le(p.order_id.price_in_ticks);
     try w.write_u64_le(p.order_id.order_sequence_number);
     try w.write_u32_le(p.asset_id);
-    try writeOptionTrigger(&w, p.greater_trigger_order);
-    try writeOptionTrigger(&w, p.less_trigger_order);
+    try write_option_trigger(&w, p.greater_trigger_order);
+    try write_option_trigger(&w, p.less_trigger_order);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -780,7 +780,7 @@ pub const PlaceLimitOrderWithConditionalsParams = struct {
     less_trigger_order: ?types.TriggerOrderParams = null,
 };
 
-pub fn placeLimitOrderWithConditionals(
+pub fn place_limit_order_with_conditionals(
     allocator: std.mem.Allocator,
     p: PlaceLimitOrderWithConditionalsParams,
 ) !Instruction {
@@ -800,8 +800,8 @@ pub fn placeLimitOrderWithConditionals(
 
     var w = sol.borsh.writer(&data, allocator);
     try w.write_u64_le(p.slot);
-    try writeOptionTrigger(&w, p.greater_trigger_order);
-    try writeOptionTrigger(&w, p.less_trigger_order);
+    try write_option_trigger(&w, p.greater_trigger_order);
+    try write_option_trigger(&w, p.less_trigger_order);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -842,7 +842,7 @@ pub const CancelConditionalOrderParams = struct {
     disable_second: bool = false,
 };
 
-pub fn cancelConditionalOrder(
+pub fn cancel_conditional_order(
     allocator: std.mem.Allocator,
     p: CancelConditionalOrderParams,
 ) !Instruction {
@@ -882,7 +882,7 @@ pub fn cancelConditionalOrder(
 // Borsh helpers used by conditional-order builders
 // ---------------------------------------------------------------------------
 
-fn writeOptionU64(w: *sol.borsh.Writer, value: ?u64) !void {
+fn write_option_u64(w: *sol.borsh.Writer, value: ?u64) !void {
     if (value) |v| {
         try w.write_option_present();
         try w.write_u64_le(v);
@@ -891,7 +891,7 @@ fn writeOptionU64(w: *sol.borsh.Writer, value: ?u64) !void {
     }
 }
 
-fn writeOptionTrigger(w: *sol.borsh.Writer, value: ?types.TriggerOrderParams) !void {
+fn write_option_trigger(w: *sol.borsh.Writer, value: ?types.TriggerOrderParams) !void {
     if (value) |t| {
         try w.write_option_present();
         try w.write_u8(@intFromEnum(t.trigger_direction));
@@ -905,17 +905,17 @@ fn writeOptionTrigger(w: *sol.borsh.Writer, value: ?types.TriggerOrderParams) !v
 }
 
 /// Free an instruction returned by any builder above.
-pub fn freeInstruction(allocator: std.mem.Allocator, ix: Instruction) void {
+pub fn free_instruction(allocator: std.mem.Allocator, ix: Instruction) void {
     allocator.free(ix.accounts);
     allocator.free(ix.data);
 }
 
-test "registerTrader data layout" {
+test "register_trader data layout" {
     const payer = try Pubkey.from_base58("11111111111111111111111111111112");
     const trader = payer;
     const trader_account = payer;
 
-    var ix = try registerTrader(std.testing.allocator, .{
+    var ix = try register_trader(std.testing.allocator, .{
         .payer = payer,
         .trader = trader,
         .trader_account = trader_account,
@@ -923,7 +923,7 @@ test "registerTrader data layout" {
         .trader_pda_index = 0,
         .subaccount_index = 5,
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
 
     try std.testing.expectEqual(@as(usize, 18), ix.data.len);
     try std.testing.expectEqualSlices(u8, &D.register_trader, ix.data[0..8]);
@@ -931,9 +931,9 @@ test "registerTrader data layout" {
     try std.testing.expectEqual(@as(usize, 7), ix.accounts.len);
 }
 
-test "transferCollateral data layout" {
+test "transfer_collateral data layout" {
     const pk: Pubkey = .zero;
-    var ix = try transferCollateral(std.testing.allocator, .{
+    var ix = try transfer_collateral(std.testing.allocator, .{
         .trader = pk,
         .src_trader_account = pk,
         .dst_trader_account = pk,
@@ -942,28 +942,28 @@ test "transferCollateral data layout" {
         .global_trader_index = &.{pk},
         .active_trader_buffer = &.{pk},
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     try std.testing.expectEqual(@as(usize, 16), ix.data.len);
     try std.testing.expectEqualSlices(u8, &D.transfer_collateral, ix.data[0..8]);
 }
 
-test "emberWithdraw None has Option=0" {
+test "ember_withdraw None has Option=0" {
     const pk: Pubkey = .zero;
-    const ix = try emberWithdraw(std.testing.allocator, .{
+    const ix = try ember_withdraw(std.testing.allocator, .{
         .trader = pk,
         .usdc_mint = pk,
         .canonical_mint = pk,
         .trader_usdc_account = pk,
         .trader_phoenix_account = pk,
     }, null);
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     try std.testing.expectEqual(@as(usize, 9), ix.data.len);
     try std.testing.expectEqual(@as(u8, 0), ix.data[8]);
 }
 
-test "cancelConditionalOrder data layout" {
+test "cancel_conditional_order data layout" {
     const pk: Pubkey = .zero;
-    const ix = try cancelConditionalOrder(std.testing.allocator, .{
+    const ix = try cancel_conditional_order(std.testing.allocator, .{
         .trader_account = pk,
         .trader_wallet = pk,
         .orderbook = pk,
@@ -972,7 +972,7 @@ test "cancelConditionalOrder data layout" {
         .disable_first = true,
         .disable_second = false,
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     // 8 disc + 1 index + 1 bool + 1 bool = 11
     try std.testing.expectEqual(@as(usize, 11), ix.data.len);
     try std.testing.expectEqualSlices(u8, &D.cancel_conditional_order, ix.data[0..8]);
@@ -981,9 +981,9 @@ test "cancelConditionalOrder data layout" {
     try std.testing.expectEqual(@as(u8, 0), ix.data[10]);
 }
 
-test "placeAttachedConditionalOrder discriminator + size" {
+test "place_attached_conditional_order discriminator + size" {
     const pk: Pubkey = .zero;
-    const ix = try placeAttachedConditionalOrder(std.testing.allocator, .{
+    const ix = try place_attached_conditional_order(std.testing.allocator, .{
         .trader_account = pk,
         .trader_wallet = pk,
         .orderbook = pk,
@@ -1001,42 +1001,42 @@ test "placeAttachedConditionalOrder discriminator + size" {
             .execution_price = 199,
         },
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     // 8 disc + 16 (FifoOrderId) + 4 (asset_id) + 1 + 19 (Some trigger) + 1 (None) = 49
     try std.testing.expectEqual(@as(usize, 49), ix.data.len);
     try std.testing.expectEqualSlices(u8, &D.place_attached_conditional_order, ix.data[0..8]);
 }
 
-test "createConditionalOrdersAccount carries capacity" {
+test "create_conditional_orders_account carries capacity" {
     const pk: Pubkey = .zero;
-    const ix = try createConditionalOrdersAccount(std.testing.allocator, .{
+    const ix = try create_conditional_orders_account(std.testing.allocator, .{
         .payer = pk,
         .trader_wallet = pk,
         .trader_account = pk,
         .trader_conditional_orders = pk,
         .capacity = 10,
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     try std.testing.expectEqual(@as(usize, 9), ix.data.len);
     try std.testing.expectEqual(@as(u8, 10), ix.data[8]);
 }
 
-test "syncParentToChild discriminator-only" {
+test "sync_parent_to_child discriminator-only" {
     const pk: Pubkey = .zero;
-    const ix = try syncParentToChild(std.testing.allocator, .{
+    const ix = try sync_parent_to_child(std.testing.allocator, .{
         .trader_wallet = pk,
         .parent_trader_account = pk,
         .child_trader_account = pk,
         .global_trader_index = &.{pk},
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     try std.testing.expectEqual(@as(usize, 8), ix.data.len);
     try std.testing.expectEqualSlices(u8, &D.sync_parent_to_child, ix.data);
 }
 
-test "placeLimitOrder discriminator prefix" {
+test "place_limit_order discriminator prefix" {
     const pk: Pubkey = .zero;
-    var ix = try placeLimitOrder(std.testing.allocator, .{
+    var ix = try place_limit_order(std.testing.allocator, .{
         .trader = pk,
         .trader_account = pk,
         .perp_asset_map = pk,
@@ -1049,6 +1049,6 @@ test "placeLimitOrder discriminator prefix" {
         .price_in_ticks = 100,
         .num_base_lots = 1,
     });
-    defer freeInstruction(std.testing.allocator, ix);
+    defer free_instruction(std.testing.allocator, ix);
     try std.testing.expectEqualSlices(u8, &D.place_limit_order, ix.data[0..8]);
 }

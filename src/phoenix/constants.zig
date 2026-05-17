@@ -54,7 +54,7 @@ pub const Discriminators = struct {
 // ---------------------------------------------------------------------------
 
 /// Seeds: ["stoploss", trader_account, asset_id_le_bytes]
-pub fn stopLossAddress(trader_account: Pubkey, asset_id: u64) !sol.pda.Result {
+pub fn stop_loss_address(trader_account: Pubkey, asset_id: u64) !sol.pda.Result {
     var asset_buf: [8]u8 = undefined;
     std.mem.writeInt(u64, &asset_buf, asset_id, .little);
     return sol.pda.find_program_address(
@@ -64,7 +64,7 @@ pub fn stopLossAddress(trader_account: Pubkey, asset_id: u64) !sol.pda.Result {
 }
 
 /// Seeds: ["conditional_orders", trader_account]
-pub fn conditionalOrdersAddress(trader_account: Pubkey) !sol.pda.Result {
+pub fn conditional_orders_address(trader_account: Pubkey) !sol.pda.Result {
     return sol.pda.find_program_address(
         &.{ "conditional_orders", &trader_account.bytes },
         PHOENIX_PROGRAM_ID,
@@ -72,7 +72,7 @@ pub fn conditionalOrdersAddress(trader_account: Pubkey) !sol.pda.Result {
 }
 
 /// Seeds: ["spline", market_address]
-pub fn splineCollectionAddress(market: Pubkey) !sol.pda.Result {
+pub fn spline_collection_address(market: Pubkey) !sol.pda.Result {
     return sol.pda.find_program_address(
         &.{ "spline", &market.bytes },
         PHOENIX_PROGRAM_ID,
@@ -80,7 +80,7 @@ pub fn splineCollectionAddress(market: Pubkey) !sol.pda.Result {
 }
 
 /// Seeds (against Ember program): [phoenix_program_id, "state"]
-pub fn emberStateAddress() !sol.pda.Result {
+pub fn ember_state_address() !sol.pda.Result {
     return sol.pda.find_program_address(
         &.{ &PHOENIX_PROGRAM_ID.bytes, "state" },
         EMBER_PROGRAM_ID,
@@ -88,7 +88,7 @@ pub fn emberStateAddress() !sol.pda.Result {
 }
 
 /// Seeds (against Ember program): [phoenix_program_id, "vault"]
-pub fn emberVaultAddress() !sol.pda.Result {
+pub fn ember_vault_address() !sol.pda.Result {
     return sol.pda.find_program_address(
         &.{ &PHOENIX_PROGRAM_ID.bytes, "vault" },
         EMBER_PROGRAM_ID,
@@ -96,7 +96,7 @@ pub fn emberVaultAddress() !sol.pda.Result {
 }
 
 /// Seeds: ["vault", mint]
-pub fn globalVaultAddress(mint: Pubkey) !sol.pda.Result {
+pub fn global_vault_address(mint: Pubkey) !sol.pda.Result {
     return sol.pda.find_program_address(
         &.{ "vault", &mint.bytes },
         PHOENIX_PROGRAM_ID,
@@ -105,7 +105,7 @@ pub fn globalVaultAddress(mint: Pubkey) !sol.pda.Result {
 
 /// SPL Associated Token Account derivation.
 /// Seeds (against ATA program): [owner, SPL_TOKEN_PROGRAM_ID, mint]
-pub fn associatedTokenAddress(owner: Pubkey, mint: Pubkey) !sol.pda.Result {
+pub fn associated_token_address(owner: Pubkey, mint: Pubkey) !sol.pda.Result {
     return sol.pda.find_program_address(
         &.{ &owner.bytes, &SPL_TOKEN_PROGRAM_ID.bytes, &mint.bytes },
         ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -126,7 +126,7 @@ test "PlaceLimitOrder discriminator matches" {
 
 test "PDAs are deterministic" {
     const market = try Pubkey.from_base58("71Si24E4uc3oCaPbPZTozC1ptSNNqygjjebxSmErSsC2");
-    const r1 = try splineCollectionAddress(market);
-    const r2 = try splineCollectionAddress(market);
+    const r1 = try spline_collection_address(market);
+    const r2 = try spline_collection_address(market);
     try std.testing.expect(r1.address.eql(r2.address));
 }

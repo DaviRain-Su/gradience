@@ -49,7 +49,7 @@ pub const CancelId = struct {
 };
 
 /// 16-byte client order ID (typically a u128 little-endian).
-pub fn clientOrderIdFromU128(id: u128) [16]u8 {
+pub fn client_order_id_from_u128(id: u128) [16]u8 {
     var out: [16]u8 = undefined;
     std.mem.writeInt(u128, &out, id, .little);
     return out;

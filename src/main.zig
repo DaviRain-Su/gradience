@@ -166,9 +166,9 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     var snap = try client.exchanges().get_snapshot_typed();
     defer snap.deinit();
 
-    const scale = try phoenix.snapshot.marketScaleFor(snap.value, symbol);
-    const price_ticks = phoenix.math.priceUsdToTicks(80.00, scale);
-    const lots = phoenix.math.baseUnitsToLots(0.25, scale);
+    const scale = try phoenix.snapshot.market_scale_for(snap.value, symbol);
+    const price_ticks = phoenix.math.price_usd_to_ticks(80.00, scale);
+    const lots = phoenix.math.base_units_to_lots(0.25, scale);
 
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
@@ -179,19 +179,19 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     // 真签名由 dummy 全零代替（sigVerify:false 时合法）。
     const placeholder = try sol.Pubkey.from_base58(snap.value.exchange.currentAuthorities.rootAuthority);
 
-    const market_accs = try phoenix.snapshot.marketActionAccountsFor(
+    const market_accs = try phoenix.snapshot.market_action_accounts_for(
         arena.allocator(),
         snap.value,
         symbol,
         placeholder,
         placeholder,
     );
-    const ix = try phoenix.ixs.placeLimitOrder(gpa, market_accs, .{
+    const ix = try phoenix.ixs.place_limit_order(gpa, market_accs, .{
         .side = .bid,
         .price_in_ticks = price_ticks,
         .num_base_lots = lots,
     });
-    defer phoenix.ixs.freeInstruction(gpa, ix);
+    defer phoenix.ixs.free_instruction(gpa, ix);
 
     const payer = placeholder;
     _ = kp;
@@ -245,7 +245,7 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
-    const ix = try phoenix.ixs.registerTrader(gpa, .{
+    const ix = try phoenix.ixs.register_trader(gpa, .{
         .payer = payer,
         .trader = payer,
         .trader_account = payer,
@@ -253,7 +253,7 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
         .trader_pda_index = 0,
         .subaccount_index = 0,
     });
-    defer phoenix.ixs.freeInstruction(gpa, ix);
+    defer phoenix.ixs.free_instruction(gpa, ix);
 
     var msg = try sol.compile_message(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
@@ -331,9 +331,9 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
         .{ market.symbol, market.marketPubkey, market.tickSize, market.baseLotsDecimals },
     );
 
-    const scale = try phoenix.snapshot.marketScaleFor(snap.value, symbol);
-    const price_ticks = phoenix.math.priceUsdToTicks(80.00, scale);
-    const lots = phoenix.math.baseUnitsToLots(0.25, scale);
+    const scale = try phoenix.snapshot.market_scale_for(snap.value, symbol);
+    const price_ticks = phoenix.math.price_usd_to_ticks(80.00, scale);
+    const lots = phoenix.math.base_units_to_lots(0.25, scale);
     try stdout.print(
         "  $80 × 0.25 → price_in_ticks={d} num_base_lots={d}\n",
         .{ price_ticks, lots },
@@ -346,7 +346,7 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
     const kp: sol.Keypair = .generate(io);
     const payer = kp.pubkey();
 
-    const market_accs = try phoenix.snapshot.marketActionAccountsFor(
+    const market_accs = try phoenix.snapshot.market_action_accounts_for(
         arena_a,
         snap.value,
         symbol,
@@ -354,12 +354,12 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
         payer, // 占位 trader_account
     );
 
-    const ix = try phoenix.ixs.placeLimitOrder(gpa, market_accs, .{
+    const ix = try phoenix.ixs.place_limit_order(gpa, market_accs, .{
         .side = .bid,
         .price_in_ticks = price_ticks,
         .num_base_lots = lots,
     });
-    defer phoenix.ixs.freeInstruction(gpa, ix);
+    defer phoenix.ixs.free_instruction(gpa, ix);
 
     var rpc = try sol.rpc.Client.init(gpa, io, sol.rpc.default_rpc_url);
     defer rpc.deinit();
@@ -404,7 +404,7 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
 
     // Trader PDA would normally come from server-side derivation; here we
     // just use the payer as a stand-in to demonstrate the byte layout.
-    const ix = try phoenix.ixs.registerTrader(gpa, .{
+    const ix = try phoenix.ixs.register_trader(gpa, .{
         .payer = payer,
         .trader = payer,
         .trader_account = payer,
@@ -412,7 +412,7 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
         .trader_pda_index = 0,
         .subaccount_index = 0,
     });
-    defer phoenix.ixs.freeInstruction(gpa, ix);
+    defer phoenix.ixs.free_instruction(gpa, ix);
 
     var msg = try sol.compile_message(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();

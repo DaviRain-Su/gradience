@@ -70,7 +70,7 @@ pub const OrderPacket = union(enum) {
                 try w.write_u64_le(p.num_base_lots);
                 try w.write_bytes(&p.client_order_id);
                 try w.write_bool(p.slide);
-                try writeOptionU64(&w, p.last_valid_slot);
+                try write_option_u64(&w, p.last_valid_slot);
                 try w.write_u8(@intFromEnum(p.order_flags));
                 try w.write_bool(p.cancel_existing);
             },
@@ -80,24 +80,24 @@ pub const OrderPacket = union(enum) {
                 try w.write_u64_le(l.price_in_ticks);
                 try w.write_u64_le(l.num_base_lots);
                 try w.write_u8(@intFromEnum(l.self_trade_behavior));
-                try writeOptionU64(&w, l.match_limit);
+                try write_option_u64(&w, l.match_limit);
                 try w.write_bytes(&l.client_order_id);
-                try writeOptionU64(&w, l.last_valid_slot);
+                try write_option_u64(&w, l.last_valid_slot);
                 try w.write_u8(@intFromEnum(l.order_flags));
                 try w.write_bool(l.cancel_existing);
             },
             .ioc => |ioc| {
                 try w.write_u8(2);
                 try w.write_u8(@intFromEnum(ioc.side));
-                try writeOptionU64(&w, ioc.price_in_ticks);
+                try write_option_u64(&w, ioc.price_in_ticks);
                 try w.write_u64_le(ioc.num_base_lots);
-                try writeOptionU64(&w, ioc.num_quote_lots);
+                try write_option_u64(&w, ioc.num_quote_lots);
                 try w.write_u64_le(ioc.min_base_lots_to_fill);
                 try w.write_u64_le(ioc.min_quote_lots_to_fill);
                 try w.write_u8(@intFromEnum(ioc.self_trade_behavior));
-                try writeOptionU64(&w, ioc.match_limit);
+                try write_option_u64(&w, ioc.match_limit);
                 try w.write_bytes(&ioc.client_order_id);
-                try writeOptionU64(&w, ioc.last_valid_slot);
+                try write_option_u64(&w, ioc.last_valid_slot);
                 try w.write_u8(@intFromEnum(ioc.order_flags));
                 try w.write_bool(ioc.cancel_existing);
             },
@@ -106,7 +106,7 @@ pub const OrderPacket = union(enum) {
     }
 };
 
-fn writeOptionU64(w: *sol.borsh.Writer, value: ?u64) !void {
+fn write_option_u64(w: *sol.borsh.Writer, value: ?u64) !void {
     if (value) |v| {
         try w.write_option_present();
         try w.write_u64_le(v);

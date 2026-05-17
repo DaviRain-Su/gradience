@@ -3,11 +3,11 @@
 //!
 //! This is the bridge between "HTTP API response" and "Solana instruction":
 //!   1. Fetch snapshot via `client.exchanges().get_snapshot_typed()`.
-//!   2. Call `marketActionAccountsFor(snapshot, symbol)` to get
+//!   2. Call `market_action_accounts_for(snapshot, symbol)` to get
 //!      `MarketActionAccounts` (orderbook, spline, perp_asset_map, the two
 //!      arena lists, etc.) plus the per-market trader/payer fields.
-//!   3. Call `marketScaleFor(snapshot, symbol)` to get the `MarketScale`
-//!      used by `phoenix.math.priceUsdToTicks` / `baseUnitsToLots`.
+//!   3. Call `market_scale_for(snapshot, symbol)` to get the `MarketScale`
+//!      used by `phoenix.math.price_usd_to_ticks` / `base_units_to_lots`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -26,7 +26,7 @@ pub const Error = error{
 /// Build the `MarketActionAccounts` skeleton from the snapshot. The caller
 /// supplies `trader` (wallet) and `trader_account` (PDA); everything else
 /// comes from the snapshot and is owned by `arena`.
-pub fn marketActionAccountsFor(
+pub fn market_action_accounts_for(
     arena: Allocator,
     snapshot: api_exchange.ExchangeSnapshot,
     symbol: []const u8,
@@ -60,7 +60,7 @@ pub fn marketActionAccountsFor(
 }
 
 /// Extract the price/size scale parameters for a symbol.
-pub fn marketScaleFor(
+pub fn market_scale_for(
     snapshot: api_exchange.ExchangeSnapshot,
     symbol: []const u8,
 ) Error!math.MarketScale {

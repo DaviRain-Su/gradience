@@ -35,7 +35,7 @@ pub const MarketScale = struct {
 /// Convert a USD price to `price_in_ticks` using the same arithmetic as
 /// the TS SDK. Input is given as `numerator × 10^-scale_decimals` so we
 /// can match the SDK exactly without going through f64.
-pub fn priceUsdToTicksExact(
+pub fn price_usd_to_ticks_exact(
     price_numerator: u128,
     price_scale_decimals: u8,
     market: MarketScale,
@@ -56,17 +56,17 @@ pub fn priceUsdToTicksExact(
 }
 
 /// Convenience for floating-point inputs. Loses precision for very large
-/// or very small prices; use `priceUsdToTicksExact` when you have decimal
+/// or very small prices; use `price_usd_to_ticks_exact` when you have decimal
 /// numerator/scale already (e.g. from a string parser).
-pub fn priceUsdToTicks(price_usd: f64, market: MarketScale) u64 {
+pub fn price_usd_to_ticks(price_usd: f64, market: MarketScale) u64 {
     if (price_usd <= 0) return 0;
     // Convert to (numerator, 9-decimal-scale) for >= ~6 sig figs.
     const scale_decimals: u8 = 9;
     const numerator: u128 = @intFromFloat(@round(price_usd * 1_000_000_000));
-    return priceUsdToTicksExact(numerator, scale_decimals, market);
+    return price_usd_to_ticks_exact(numerator, scale_decimals, market);
 }
 
-pub fn ticksToPriceUsd(ticks: u64, market: MarketScale) f64 {
+pub fn ticks_to_price_usd(ticks: u64, market: MarketScale) f64 {
     const denom_d: u8 = @intCast(@abs(market.base_lots_decimals));
     const decimal_scale: f64 = std.math.pow(f64, 10, @floatFromInt(denom_d));
     var numerator = @as(f64, @floatFromInt(ticks)) * @as(f64, @floatFromInt(market.tick_size));
@@ -79,7 +79,7 @@ pub fn ticksToPriceUsd(ticks: u64, market: MarketScale) f64 {
     return numerator / denominator;
 }
 
-pub fn baseUnitsToLotsExact(
+pub fn base_units_to_lots_exact(
     units_numerator: u128,
     units_scale_decimals: u8,
     market: MarketScale,
@@ -94,14 +94,14 @@ pub fn baseUnitsToLotsExact(
     return @intCast(lots);
 }
 
-pub fn baseUnitsToLots(base_units: f64, market: MarketScale) u64 {
+pub fn base_units_to_lots(base_units: f64, market: MarketScale) u64 {
     if (base_units <= 0) return 0;
     const scale_decimals: u8 = 9;
     const numerator: u128 = @intFromFloat(@round(base_units * 1_000_000_000));
-    return baseUnitsToLotsExact(numerator, scale_decimals, market);
+    return base_units_to_lots_exact(numerator, scale_decimals, market);
 }
 
-pub fn baseLotsToUnits(lots: u64, market: MarketScale) f64 {
+pub fn base_lots_to_units(lots: u64, market: MarketScale) f64 {
     const decimals = market.base_lots_decimals;
     const abs_d: u8 = @intCast(@abs(decimals));
     const decimal_scale: f64 = std.math.pow(f64, 10, @floatFromInt(abs_d));
@@ -118,29 +118,29 @@ fn pow10u128(n: u8) u128 {
     return v;
 }
 
-test "priceUsdToTicks matches TS SDK for SOL @ $86.21" {
+test "price_usd_to_ticks matches TS SDK for SOL @ $86.21" {
     const sol: MarketScale = .{ .tick_size = 100, .base_lots_decimals = 2 };
     // Exact form: 86.21 = numerator=8621, scale_decimals=2
-    try std.testing.expectEqual(@as(u64, 8621), priceUsdToTicksExact(8621, 2, sol));
+    try std.testing.expectEqual(@as(u64, 8621), price_usd_to_ticks_exact(8621, 2, sol));
     // f64 form should round-trip too
-    try std.testing.expectEqual(@as(u64, 8621), priceUsdToTicks(86.21, sol));
+    try std.testing.expectEqual(@as(u64, 8621), price_usd_to_ticks(86.21, sol));
 }
 
-test "ticksToPriceUsd inverse" {
+test "ticks_to_price_usd inverse" {
     const sol: MarketScale = .{ .tick_size = 100, .base_lots_decimals = 2 };
-    try std.testing.expectApproxEqAbs(@as(f64, 86.21), ticksToPriceUsd(8621, sol), 0.0001);
+    try std.testing.expectApproxEqAbs(@as(f64, 86.21), ticks_to_price_usd(8621, sol), 0.0001);
 }
 
-test "baseUnitsToLots matches TS SDK for SOL 0.25" {
+test "base_units_to_lots matches TS SDK for SOL 0.25" {
     const sol: MarketScale = .{ .tick_size = 100, .base_lots_decimals = 2 };
-    try std.testing.expectEqual(@as(u64, 25), baseUnitsToLotsExact(25, 2, sol));
-    try std.testing.expectEqual(@as(u64, 25), baseUnitsToLots(0.25, sol));
+    try std.testing.expectEqual(@as(u64, 25), base_units_to_lots_exact(25, 2, sol));
+    try std.testing.expectEqual(@as(u64, 25), base_units_to_lots(0.25, sol));
 }
 
 test "total quote atoms reconciles" {
     const sol: MarketScale = .{ .tick_size = 100, .base_lots_decimals = 2 };
-    const price_ticks = priceUsdToTicks(86.21, sol);
-    const lots = baseUnitsToLots(0.25, sol);
+    const price_ticks = price_usd_to_ticks(86.21, sol);
+    const lots = base_units_to_lots(0.25, sol);
     const total_quote_atoms = @as(u128, price_ticks) * @as(u128, sol.tick_size) * @as(u128, lots);
     // $86.21 × 0.25 = $21.5525 → 21_552_500 quote atoms
     try std.testing.expectEqual(@as(u128, 21_552_500), total_quote_atoms);
