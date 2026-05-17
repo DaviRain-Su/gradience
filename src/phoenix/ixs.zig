@@ -48,10 +48,10 @@ pub fn registerTrader(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.register_trader);
-    try w.writeU64Le(p.max_positions);
-    try w.writeU8(p.trader_pda_index);
-    try w.writeU8(p.subaccount_index);
+    try w.write_bytes(&D.register_trader);
+    try w.write_u64_le(p.max_positions);
+    try w.write_u8(p.trader_pda_index);
+    try w.write_u8(p.subaccount_index);
 
     var accounts: std.ArrayList(AccountMeta) = .empty;
     errdefer accounts.deinit(allocator);
@@ -180,12 +180,12 @@ pub fn cancelOrdersById(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.cancel_orders_by_id);
-    try w.writeU32Le(@intCast(order_ids.len));
+    try w.write_bytes(&D.cancel_orders_by_id);
+    try w.write_u32_le(@intCast(order_ids.len));
     for (order_ids) |c| {
-        try w.writeU32Le(c.node_pointer);
-        try w.writeU64Le(c.order_id.price_in_ticks);
-        try w.writeU64Le(c.order_id.order_sequence_number);
+        try w.write_u32_le(c.node_pointer);
+        try w.write_u64_le(c.order_id.price_in_ticks);
+        try w.write_u64_le(c.order_id.order_sequence_number);
     }
 
     var acc: std.ArrayList(AccountMeta) = .empty;
@@ -221,8 +221,8 @@ pub fn depositFunds(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.deposit_funds);
-    try w.writeU64Le(p.amount);
+    try w.write_bytes(&D.deposit_funds);
+    try w.write_u64_le(p.amount);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -256,8 +256,8 @@ pub fn withdrawFunds(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.withdraw_funds);
-    try w.writeU64Le(p.amount);
+    try w.write_bytes(&D.withdraw_funds);
+    try w.write_u64_le(p.amount);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -308,21 +308,21 @@ pub fn placeMultiLimitOrder(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.place_multi_limit_order);
+    try w.write_bytes(&D.place_multi_limit_order);
 
     // MultipleOrderPacket: bids: Vec<CondensedOrder>, asks: Vec<CondensedOrder>,
     //   client_order_id: Option<[u8;16]>, slide: bool
-    try w.writeU32Le(@intCast(p.bids.len));
+    try w.write_u32_le(@intCast(p.bids.len));
     for (p.bids) |b| try writeCondensedOrder(&w, b);
-    try w.writeU32Le(@intCast(p.asks.len));
+    try w.write_u32_le(@intCast(p.asks.len));
     for (p.asks) |a| try writeCondensedOrder(&w, a);
     if (p.client_order_id) |id| {
-        try w.writeOptionPresent();
-        try w.writeBytes(&id);
+        try w.write_option_present();
+        try w.write_bytes(&id);
     } else {
-        try w.writeOptionAbsent();
+        try w.write_option_absent();
     }
-    try w.writeBool(p.slide);
+    try w.write_bool(p.slide);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -336,13 +336,13 @@ pub fn placeMultiLimitOrder(
 }
 
 fn writeCondensedOrder(w: *sol.borsh.Writer, o: CondensedOrder) !void {
-    try w.writeU64Le(o.price_in_ticks);
-    try w.writeU64Le(o.size_in_base_lots);
+    try w.write_u64_le(o.price_in_ticks);
+    try w.write_u64_le(o.size_in_base_lots);
     if (o.last_valid_slot) |s| {
-        try w.writeOptionPresent();
-        try w.writeU64Le(s);
+        try w.write_option_present();
+        try w.write_u64_le(s);
     } else {
-        try w.writeOptionAbsent();
+        try w.write_option_absent();
     }
 }
 
@@ -408,8 +408,8 @@ pub fn transferCollateral(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.transfer_collateral);
-    try w.writeU64Le(p.amount);
+    try w.write_bytes(&D.transfer_collateral);
+    try w.write_u64_le(p.amount);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -522,8 +522,8 @@ pub fn emberDeposit(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.ember_deposit);
-    try w.writeU64Le(amount);
+    try w.write_bytes(&D.ember_deposit);
+    try w.write_u64_le(amount);
 
     const ember_state = (try @import("constants.zig").emberStateAddress()).address;
     const ember_vault = (try @import("constants.zig").emberVaultAddress()).address;
@@ -555,12 +555,12 @@ pub fn emberWithdraw(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.ember_withdraw);
+    try w.write_bytes(&D.ember_withdraw);
     if (amount) |a| {
-        try w.writeOptionPresent();
-        try w.writeU64Le(a);
+        try w.write_option_present();
+        try w.write_u64_le(a);
     } else {
-        try w.writeOptionAbsent();
+        try w.write_option_absent();
     }
 
     const ember_state = (try @import("constants.zig").emberStateAddress()).address;
@@ -665,16 +665,16 @@ pub fn placePositionConditionalOrder(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.place_position_conditional_order);
-    try w.writeU32Le(p.asset_id);
+    try w.write_bytes(&D.place_position_conditional_order);
+    try w.write_u32_le(p.asset_id);
     try writeOptionTrigger(&w, p.greater_trigger_order);
     try writeOptionTrigger(&w, p.less_trigger_order);
     try writeOptionU64(&w, p.size_base_lots);
     if (p.size_percent) |pct| {
-        try w.writeOptionPresent();
-        try w.writeU8(pct);
+        try w.write_option_present();
+        try w.write_u8(pct);
     } else {
-        try w.writeOptionAbsent();
+        try w.write_option_absent();
     }
 
     var acc: std.ArrayList(AccountMeta) = .empty;
@@ -731,11 +731,11 @@ pub fn placeAttachedConditionalOrder(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.place_attached_conditional_order);
+    try w.write_bytes(&D.place_attached_conditional_order);
     // FifoOrderId: price_in_ticks (u64) + order_sequence_number (u64)
-    try w.writeU64Le(p.order_id.price_in_ticks);
-    try w.writeU64Le(p.order_id.order_sequence_number);
-    try w.writeU32Le(p.asset_id);
+    try w.write_u64_le(p.order_id.price_in_ticks);
+    try w.write_u64_le(p.order_id.order_sequence_number);
+    try w.write_u32_le(p.asset_id);
     try writeOptionTrigger(&w, p.greater_trigger_order);
     try writeOptionTrigger(&w, p.less_trigger_order);
 
@@ -799,7 +799,7 @@ pub fn placeLimitOrderWithConditionals(
     try data.appendSlice(allocator, packet_bytes);
 
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeU64Le(p.slot);
+    try w.write_u64_le(p.slot);
     try writeOptionTrigger(&w, p.greater_trigger_order);
     try writeOptionTrigger(&w, p.less_trigger_order);
 
@@ -856,10 +856,10 @@ pub fn cancelConditionalOrder(
     var data: std.ArrayList(u8) = .empty;
     errdefer data.deinit(allocator);
     var w = sol.borsh.writer(&data, allocator);
-    try w.writeBytes(&D.cancel_conditional_order);
-    try w.writeU8(p.conditional_order_index);
-    try w.writeBool(p.disable_first);
-    try w.writeBool(p.disable_second);
+    try w.write_bytes(&D.cancel_conditional_order);
+    try w.write_u8(p.conditional_order_index);
+    try w.write_bool(p.disable_first);
+    try w.write_bool(p.disable_second);
 
     var acc: std.ArrayList(AccountMeta) = .empty;
     errdefer acc.deinit(allocator);
@@ -884,23 +884,23 @@ pub fn cancelConditionalOrder(
 
 fn writeOptionU64(w: *sol.borsh.Writer, value: ?u64) !void {
     if (value) |v| {
-        try w.writeOptionPresent();
-        try w.writeU64Le(v);
+        try w.write_option_present();
+        try w.write_u64_le(v);
     } else {
-        try w.writeOptionAbsent();
+        try w.write_option_absent();
     }
 }
 
 fn writeOptionTrigger(w: *sol.borsh.Writer, value: ?types.TriggerOrderParams) !void {
     if (value) |t| {
-        try w.writeOptionPresent();
-        try w.writeU8(@intFromEnum(t.trigger_direction));
-        try w.writeU8(@intFromEnum(t.trade_side));
-        try w.writeU8(@intFromEnum(t.order_kind));
-        try w.writeU64Le(t.trigger_price);
-        try w.writeU64Le(t.execution_price);
+        try w.write_option_present();
+        try w.write_u8(@intFromEnum(t.trigger_direction));
+        try w.write_u8(@intFromEnum(t.trade_side));
+        try w.write_u8(@intFromEnum(t.order_kind));
+        try w.write_u64_le(t.trigger_price);
+        try w.write_u64_le(t.execution_price);
     } else {
-        try w.writeOptionAbsent();
+        try w.write_option_absent();
     }
 }
 
