@@ -312,8 +312,8 @@ pub fn signTransaction(
 }
 
 fn writeShortVec(out: *std.ArrayList(u8), allocator: std.mem.Allocator, value: u16) !void {
-    var buf: [3]u8 = undefined;
-    const encoded = try short_vec.encode(value, &buf);
+    var buf: [short_vec.encoded_bytes_max]u8 = undefined;
+    const encoded = short_vec.encode(value, &buf);
     try out.appendSlice(allocator, encoded);
 }
 
