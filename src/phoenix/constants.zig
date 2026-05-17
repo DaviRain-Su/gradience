@@ -54,50 +54,50 @@ pub const Discriminators = struct {
 // ---------------------------------------------------------------------------
 
 /// Seeds: ["stoploss", trader_account, asset_id_le_bytes]
-pub fn stopLossAddress(trader_account: Pubkey, asset_id: u64) !sol.pda.PdaResult {
+pub fn stopLossAddress(trader_account: Pubkey, asset_id: u64) !sol.pda.Result {
     var asset_buf: [8]u8 = undefined;
     std.mem.writeInt(u64, &asset_buf, asset_id, .little);
-    return sol.pda.findProgramAddress(
+    return sol.pda.find_program_address(
         &.{ "stoploss", &trader_account.bytes, &asset_buf },
         PHOENIX_PROGRAM_ID,
     );
 }
 
 /// Seeds: ["conditional_orders", trader_account]
-pub fn conditionalOrdersAddress(trader_account: Pubkey) !sol.pda.PdaResult {
-    return sol.pda.findProgramAddress(
+pub fn conditionalOrdersAddress(trader_account: Pubkey) !sol.pda.Result {
+    return sol.pda.find_program_address(
         &.{ "conditional_orders", &trader_account.bytes },
         PHOENIX_PROGRAM_ID,
     );
 }
 
 /// Seeds: ["spline", market_address]
-pub fn splineCollectionAddress(market: Pubkey) !sol.pda.PdaResult {
-    return sol.pda.findProgramAddress(
+pub fn splineCollectionAddress(market: Pubkey) !sol.pda.Result {
+    return sol.pda.find_program_address(
         &.{ "spline", &market.bytes },
         PHOENIX_PROGRAM_ID,
     );
 }
 
 /// Seeds (against Ember program): [phoenix_program_id, "state"]
-pub fn emberStateAddress() !sol.pda.PdaResult {
-    return sol.pda.findProgramAddress(
+pub fn emberStateAddress() !sol.pda.Result {
+    return sol.pda.find_program_address(
         &.{ &PHOENIX_PROGRAM_ID.bytes, "state" },
         EMBER_PROGRAM_ID,
     );
 }
 
 /// Seeds (against Ember program): [phoenix_program_id, "vault"]
-pub fn emberVaultAddress() !sol.pda.PdaResult {
-    return sol.pda.findProgramAddress(
+pub fn emberVaultAddress() !sol.pda.Result {
+    return sol.pda.find_program_address(
         &.{ &PHOENIX_PROGRAM_ID.bytes, "vault" },
         EMBER_PROGRAM_ID,
     );
 }
 
 /// Seeds: ["vault", mint]
-pub fn globalVaultAddress(mint: Pubkey) !sol.pda.PdaResult {
-    return sol.pda.findProgramAddress(
+pub fn globalVaultAddress(mint: Pubkey) !sol.pda.Result {
+    return sol.pda.find_program_address(
         &.{ "vault", &mint.bytes },
         PHOENIX_PROGRAM_ID,
     );
@@ -105,8 +105,8 @@ pub fn globalVaultAddress(mint: Pubkey) !sol.pda.PdaResult {
 
 /// SPL Associated Token Account derivation.
 /// Seeds (against ATA program): [owner, SPL_TOKEN_PROGRAM_ID, mint]
-pub fn associatedTokenAddress(owner: Pubkey, mint: Pubkey) !sol.pda.PdaResult {
-    return sol.pda.findProgramAddress(
+pub fn associatedTokenAddress(owner: Pubkey, mint: Pubkey) !sol.pda.Result {
+    return sol.pda.find_program_address(
         &.{ &owner.bytes, &SPL_TOKEN_PROGRAM_ID.bytes, &mint.bytes },
         ASSOCIATED_TOKEN_PROGRAM_ID,
     );

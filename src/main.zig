@@ -202,9 +202,9 @@ fn simulatePlaceLimit(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
-    var msg = try sol.compileMessage(gpa, payer, &.{ix}, blockhash);
+    var msg = try sol.compile_message(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
-    var tx = try sol.dummySignTransaction(gpa, msg);
+    var tx = try sol.dummy_sign_transaction(gpa, msg);
     defer tx.deinit();
 
     try stdout.print(
@@ -255,9 +255,9 @@ fn simulateRegister(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !void {
     });
     defer phoenix.ixs.freeInstruction(gpa, ix);
 
-    var msg = try sol.compileMessage(gpa, payer, &.{ix}, blockhash);
+    var msg = try sol.compile_message(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
-    var tx = try sol.dummySignTransaction(gpa, msg);
+    var tx = try sol.dummy_sign_transaction(gpa, msg);
     defer tx.deinit();
 
     try stdout.print("=== simulate RegisterTrader (rootAuthority payer) ===\n", .{});
@@ -367,11 +367,11 @@ fn placeLimitDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer, symbol: 
     defer bh.deinit();
     const blockhash = try sol.Hash.from_base58(bh.value.blockhash);
 
-    var msg = try sol.compileMessage(gpa, payer, &.{ix}, blockhash);
+    var msg = try sol.compile_message(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
-    var tx = try sol.signTransaction(gpa, msg, &.{kp});
+    var tx = try sol.sign_transaction(gpa, msg, &.{kp});
     defer tx.deinit();
-    const b64 = try tx.toBase64(gpa);
+    const b64 = try tx.to_base64(gpa);
     defer gpa.free(b64);
 
     try stdout.print(
@@ -414,13 +414,13 @@ fn registerTraderDryRun(gpa: std.mem.Allocator, io: Io, stdout: *Io.Writer) !voi
     });
     defer phoenix.ixs.freeInstruction(gpa, ix);
 
-    var msg = try sol.compileMessage(gpa, payer, &.{ix}, blockhash);
+    var msg = try sol.compile_message(gpa, payer, &.{ix}, blockhash);
     defer msg.deinit();
 
-    var tx = try sol.signTransaction(gpa, msg, &.{kp});
+    var tx = try sol.sign_transaction(gpa, msg, &.{kp});
     defer tx.deinit();
 
-    const b64 = try tx.toBase64(gpa);
+    const b64 = try tx.to_base64(gpa);
     defer gpa.free(b64);
 
     var pk_buf: [64]u8 = undefined;

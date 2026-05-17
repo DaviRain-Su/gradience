@@ -160,7 +160,7 @@ pub const Client = struct {
         self: *Client,
         tx: Transaction,
     ) !std.json.Parsed([]const u8) {
-        const b64 = try tx.toBase64(self.allocator);
+        const b64 = try tx.to_base64(self.allocator);
         defer self.allocator.free(b64);
 
         var params_buf: std.Io.Writer.Allocating = .init(self.allocator);
@@ -180,7 +180,7 @@ pub const Client = struct {
         self: *Client,
         tx: Transaction,
     ) !std.json.Parsed(std.json.Value) {
-        const b64 = try tx.toBase64(self.allocator);
+        const b64 = try tx.to_base64(self.allocator);
         defer self.allocator.free(b64);
 
         var params_buf: std.Io.Writer.Allocating = .init(self.allocator);

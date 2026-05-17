@@ -29,9 +29,9 @@ pub const AccountMeta = instruction.AccountMeta;
 pub const Instruction = instruction.Instruction;
 pub const Message = transaction.Message;
 pub const Transaction = transaction.Transaction;
-pub const compileMessage = transaction.compileMessage;
-pub const signTransaction = transaction.signTransaction;
-pub const dummySignTransaction = transaction.dummySignTransaction;
+pub const compileMessage = transaction.compile_message;
+pub const signTransaction = transaction.sign_transaction;
+pub const dummySignTransaction = transaction.dummy_sign_transaction;
 
 test {
     std.testing.refAllDecls(@This());
