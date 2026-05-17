@@ -1,0 +1,72 @@
+//! Helpers that turn an `api.exchange.ExchangeSnapshot` directly into the
+//! inputs `phoenix.ixs.*` builders expect.
+//!
+//! This is the bridge between "HTTP API response" and "Solana instruction":
+//!   1. Fetch snapshot via `client.exchanges().getSnapshotTyped()`.
+//!   2. Call `marketActionAccountsFor(snapshot, symbol)` to get
+//!      `MarketActionAccounts` (orderbook, spline, perp_asset_map, the two
+//!      arena lists, etc.) plus the per-market trader/payer fields.
+//!   3. Call `marketScaleFor(snapshot, symbol)` to get the `MarketScale`
+//!      used by `phoenix.math.priceUsdToTicks` / `baseUnitsToLots`.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const sol = @import("../sol.zig");
+const api_exchange = @import("../api/exchange.zig");
+const ixs = @import("ixs.zig");
+const math = @import("math.zig");
+const Pubkey = sol.Pubkey;
+
+pub const Error = error{
+    UnknownSymbol,
+    InvalidPubkey,
+    OutOfMemory,
+};
+
+/// Build the `MarketActionAccounts` skeleton from the snapshot. The caller
+/// supplies `trader` (wallet) and `trader_account` (PDA); everything else
+/// comes from the snapshot and is owned by `arena`.
+pub fn marketActionAccountsFor(
+    arena: Allocator,
+    snapshot: api_exchange.ExchangeSnapshot,
+    symbol: []const u8,
+    trader: Pubkey,
+    trader_account: Pubkey,
+) Error!ixs.MarketActionAccounts {
+    const market = snapshot.findMarket(symbol) orelse return error.UnknownSymbol;
+
+    const orderbook = Pubkey.fromBase58(market.marketPubkey) catch return error.InvalidPubkey;
+    const spline = Pubkey.fromBase58(market.splinePubkey) catch return error.InvalidPubkey;
+    const perp_asset_map = Pubkey.fromBase58(snapshot.exchange.perpAssetMap) catch return error.InvalidPubkey;
+
+    const gti = try arena.alloc(Pubkey, snapshot.exchange.globalTraderIndex.len);
+    for (snapshot.exchange.globalTraderIndex, 0..) |s, i| {
+        gti[i] = Pubkey.fromBase58(s) catch return error.InvalidPubkey;
+    }
+    const atb = try arena.alloc(Pubkey, snapshot.exchange.activeTraderBuffer.len);
+    for (snapshot.exchange.activeTraderBuffer, 0..) |s, i| {
+        atb[i] = Pubkey.fromBase58(s) catch return error.InvalidPubkey;
+    }
+
+    return .{
+        .trader = trader,
+        .trader_account = trader_account,
+        .perp_asset_map = perp_asset_map,
+        .orderbook = orderbook,
+        .spline_collection = spline,
+        .global_trader_index = gti,
+        .active_trader_buffer = atb,
+    };
+}
+
+/// Extract the price/size scale parameters for a symbol.
+pub fn marketScaleFor(
+    snapshot: api_exchange.ExchangeSnapshot,
+    symbol: []const u8,
+) Error!math.MarketScale {
+    const market = snapshot.findMarket(symbol) orelse return error.UnknownSymbol;
+    return .{
+        .tick_size = market.tickSize,
+        .base_lots_decimals = market.baseLotsDecimals,
+    };
+}
